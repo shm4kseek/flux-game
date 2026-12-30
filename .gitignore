@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.exe
+*.dll
+*.pdb
+*.ini
+*.json
+*.log
+*.flag
+*.request
+*.zip
+games.txt
+.env*
+preview.png
