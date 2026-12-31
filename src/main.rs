@@ -25,7 +25,7 @@ const MAC: bool = cfg!(target_os = "macos");
 enum Msg {
     Input(V),
     Report(V),
-    Status(V),
+    Status(u64, V),
     Ping(u64, Res<V>),
     Wake,
     Tick,
@@ -223,6 +223,10 @@ fn round_window(win: &tao::window::Window, radius: u32) {
     use tao::platform::windows::WindowExtWindows;
     use windows_sys::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    // Never force a non-client recalculation while Windows is minimizing.
+    if win.is_minimized() {
+        return;
+    }
     // Tao can restore caption styles when changing the window flags.
     unsafe {
         let hwnd = win.hwnd() as _;
@@ -247,7 +251,7 @@ fn round_window(win: &tao::window::Window, radius: u32) {
         }
     }
     let size = win.outer_size();
-    if size.width == 0 || size.height == 0 || win.is_minimized() {
+    if size.width == 0 || size.height == 0 {
         return;
     }
     let diameter = (2.0 * radius as f64 * win.scale_factor()).round() as i32;
@@ -371,6 +375,7 @@ fn main() {
     let mut next_ping = Instant::now();
     let mut busy = false;
     let mut scanning = false;
+    let mut revision = 0u64;
     let mut ready = false;
     let mut force = false;
     let epoch = Arc::new(AtomicU64::new(0));
@@ -402,7 +407,10 @@ fn main() {
         match event {
             #[cfg(windows)]
             Event::WindowEvent {
-                event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. },
+                event:
+                    WindowEvent::Resized(_)
+                    | WindowEvent::ScaleFactorChanged { .. }
+                    | WindowEvent::Focused(true),
                 window_id,
                 ..
             } if window_id == win.id() => round_window(&win, radius),
@@ -438,6 +446,17 @@ fn main() {
                     if tray.is_some() {
                         win.set_visible(false)
                     } else {
+                        #[cfg(windows)]
+                        {
+                            use tao::platform::windows::WindowExtWindows;
+                            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                                ShowWindowAsync, SW_MINIMIZE,
+                            };
+                            unsafe {
+                                ShowWindowAsync(win.hwnd() as _, SW_MINIMIZE);
+                            }
+                        }
+                        #[cfg(not(windows))]
                         win.set_minimized(true)
                     }
                 }
@@ -452,6 +471,7 @@ fn main() {
                 "mode" => {
                     let m = text(&v, "key");
                     if matches!(m, "normal" | "auto" | "play") {
+                        revision += 1;
                         mode = m.into();
                         let _ = tx.send_event(Msg::Tick);
                         refresh = true;
@@ -499,9 +519,13 @@ fn main() {
                     match change(&mut c, &v) {
                         Ok(()) => {
                             refresh = true;
-                            if ["AutoPing", "Target", "IP", "Samples", "TickRate", "Mask"]
-                                .iter()
-                                .any(|k| c[*k] != old[*k])
+                            revision += 1;
+                            if [
+                                "AutoPing", "Target", "IP", "Samples", "Timeout", "TickRate",
+                                "Mask", "Rules",
+                            ]
+                            .iter()
+                            .any(|k| c[*k] != old[*k])
                             {
                                 epoch.fetch_add(1, Ordering::Relaxed);
                                 next_ping = Instant::now();
@@ -522,8 +546,9 @@ fn main() {
                     let p = tx.clone();
                     let cfg = c.clone();
                     let auto = mode == "auto";
+                    let version = revision;
                     thread::spawn(move || {
-                        let _ = p.send_event(Msg::Status(platform::status(&cfg, auto)));
+                        let _ = p.send_event(Msg::Status(version, platform::status(&cfg, auto)));
                     });
                 }
                 if !busy
@@ -544,8 +569,12 @@ fn main() {
                     });
                 }
             }
-            Event::UserEvent(Msg::Status(mut v)) => {
+            Event::UserEvent(Msg::Status(version, mut v)) => {
                 scanning = false;
+                if version != revision {
+                    let _ = tx.send_event(Msg::Tick);
+                    return;
+                }
                 let game = text(&v, "game");
                 let mut next = match mode.as_str() {
                     "play" => "*",
@@ -603,7 +632,9 @@ fn main() {
             _ => {}
         }
         if refresh {
-            win.set_always_on_top(flag(&c, "Pinned"));
+            if win.is_always_on_top() != flag(&c, "Pinned") {
+                win.set_always_on_top(flag(&c, "Pinned"));
+            }
             #[cfg(windows)]
             round_window(&win, radius);
             if flag(&c, "Tray") && tray.is_none() {

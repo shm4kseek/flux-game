@@ -110,7 +110,7 @@ function form(){
   const box=el(type==='select'?'select':type==='textarea'?'textarea':'input');
   if(box.tagName==='INPUT')box.type=type;
   if(type==='select')opts.forEach((v,i)=>box.add(new Option(v,i)));
-  const titleEl=el('span',title);
+  const titleEl=el('span',title);if(type==='number')box.required=true;
   if(type==='checkbox'){box.checked=!!ref[k];item.append(box,titleEl)}
   else{if(opts&&type!=='select'){box.min=opts[0];box.max=opts[1]}
    box.value=ref[k]??'';item.append(titleEl,box);
@@ -181,13 +181,13 @@ function form(){
 function show(k){post('size',{small:false});page=k;draft=JSON.parse(JSON.stringify(c));$('overlay').hidden=false;form()}
 function closePanel(next=c){page='';$('overlay').hidden=true;appearance(next);post('size',{small:next.Compact})}
 window.receive=m=>{
- if(m.note)toast(m.note);if(m.failure){hold=false;toast(m.failure);render()}
+ if(m.note)toast(m.note);if(m.failure){hold=false;toast(m.failure);render();if(page)appearance(draft)}
  if(m.saved&&hold){hold=false;closePanel(m.config||draft)}
  if(m.config){
  const old=c;c=m.config;mac=m.mac;mode=m.mode;preview=m.preview;
  if(old.IP!==c.IP||old.Target!==c.Target||!c.AutoPing&&old.AutoPing)historyData=[];
  $('wall').style.backgroundImage=m.wallpaper?'url('+m.wallpaper+')':'';
- render();if(page){for(const k of Object.keys(c))if(JSON.stringify(old[k])!==JSON.stringify(c[k]))draft[k]=c[k];form()}else if(old.Compact!==c.Compact)post('size',{small:c.Compact});
+ render();if(page){let changed=false;for(const k of Object.keys(c))if(JSON.stringify(old[k])!==JSON.stringify(c[k])){draft[k]=JSON.parse(JSON.stringify(c[k]));changed=true}if(changed){const top=$('form').scrollTop;form();$('form').scrollTop=top}appearance(draft)}else if(old.Compact!==c.Compact)post('size',{small:c.Compact});
  if(preview){status={http:true,socks:true};update();[26,23,24,28,26,30,27,24,27,25,26,24].forEach((v,i)=>sample({host:'1.1.1.1',values:[v-1,v,v+1],sent:3},Date.now()-55000+i*5000))}
  }
  if(m.status){status=m.status;update()}
@@ -195,7 +195,7 @@ window.receive=m=>{
 };
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.page)show(d.page);if(d.mode)post('mode',{key:d.mode});if(d.cmd)post(d.cmd);if(d.run)post('run',{key:d.run})});
-$('apply').onclick=()=>{if(preview){closePanel();return}
+$('apply').onclick=()=>{if(hold)return;const bad=$('form').querySelector('input:invalid');if(bad){bad.reportValidity();return}if(preview){closePanel();return}
  let patch={};for(const k of Object.keys(c))if(JSON.stringify(draft[k])!==JSON.stringify(c[k]))patch[k]=draft[k];
  hold=true;post('save',{patch})};
 $('cancel').onclick=()=>closePanel();
@@ -203,6 +203,7 @@ $('automatic').onchange=e=>post('save',{patch:{AutoPing:e.target.checked}});
 $('grip').onmousedown=e=>{if(e.button===0)post('drag')};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&page)closePanel()});
 document.addEventListener('contextmenu',e=>{if(!e.target.matches('input,textarea'))e.preventDefault()});
+window.addEventListener('resize',()=>{if(c.Name)plot()});
 let dragged='';
 for(const id of ['services','latency']){const card=$(id);card.draggable=true;card.ondragstart=e=>{dragged=id;e.dataTransfer.setData('text/plain',id)};card.ondragover=e=>e.preventDefault();card.ondrop=e=>{e.preventDefault();if(dragged&&dragged!==id)post('save',{patch:{Mask:c.Mask^32}});dragged=''};card.ondragend=()=>dragged=''}
 setInterval(()=>{if(historyData.length)plot()},1000);post('init');
