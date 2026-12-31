@@ -4,6 +4,12 @@ using System.IO;
 using System.Web.Script.Serialization;
 partial class Bridge {
  static void TestOptions(){
+  foreach(var weight in new[]{System.Windows.FontWeights.Normal,System.Windows.FontWeights.SemiBold,System.Windows.FontWeights.Bold}){
+   var face=new System.Windows.Media.Typeface(win.FontFamily,System.Windows.FontStyles.Normal,weight,System.Windows.FontStretches.Normal);
+   System.Windows.Media.GlyphTypeface glyph;
+   if(!face.TryGetGlyphTypeface(out glyph)||!glyph.FontUri.ToString().Contains("/fonts/inter-")||!glyph.CharacterToGlyphMap.ContainsKey('Я'))throw new Exception("Embedded Inter "+weight);
+  }
+  Console.WriteLine("OK: embedded Inter with Cyrillic in three weights");
   var sample=new Options{Happ=@"C:\Demo\Happ.exe",Delay=45,HttpPort=8888,AutoOpen=true};
   Validate(sample);
   var back=json.Deserialize<Options>(json.Serialize(sample));

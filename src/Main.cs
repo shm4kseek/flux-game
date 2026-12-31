@@ -156,6 +156,7 @@ partial class Bridge {
 #endif
   var app=new Application();
   using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))win=(Window)XamlReader.Load(stream);
+  win.FontFamily=new FontFamily(new Uri("pack://application:,,,/"),"./fonts/#Inter, Segoe UI");
   Btn("StartZap").IsEnabled=Btn("StopZap").IsEnabled=false;
   Btn("StartZap").Click+=(o,e)=>ZapAction(false);
   Btn("StopZap").Click+=(o,e)=>ZapAction(true);
@@ -174,7 +175,7 @@ partial class Bridge {
    Label("Route","Wi-Fi"); Label("Summary","Физический адаптер"); Label("Advice","Пинг до контрольного узла может отличаться от задержки в игре."); Label("Zap","Выберите профиль Zapret");Label("Socks","Happ · проверка локального прокси");Label("Stamp","Flux Game Community");
    await TestPing();win.UpdateLayout();
    if(ConnectLabel(false,false)!="Подключить Happ"||ConnectLabel(true,false)!="SOCKS5 активен")throw new Exception();
-   Colorize(4);TestOptions();SetConnect(false);Label("Game","");Btn("StopZap").Visibility=Visibility.Collapsed;Btn("StartZap").Visibility=Visibility.Visible;Btn("StartZap").IsEnabled=false;El<System.Windows.Shapes.Ellipse>("Signal").Fill=Ink(green);Label("ModeInfo","Обычный режим");if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="yes"){Preferences(true);ListBoxVpn.IsDropDownOpen=true;win.UpdateLayout();ListBoxVpn.IsDropDownOpen=false;}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="layout")Appearance(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="help")Help(true);await Task.Delay(200);win.UpdateLayout();var img=new RenderTargetBitmap((int)win.ActualWidth,(int)win.ActualHeight,96,96,PixelFormats.Pbgra32);
+   Colorize(4);TestOptions();SetConnect(false);Label("Game","");Btn("StopZap").Visibility=Visibility.Collapsed;Btn("StartZap").Visibility=Visibility.Visible;Btn("StartZap").IsEnabled=false;El<System.Windows.Shapes.Ellipse>("Signal").Fill=Ink(green);Label("ModeInfo","Обычный режим");if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="yes"){Preferences(true);ListBoxVpn.IsDropDownOpen=true;win.UpdateLayout();ListBoxVpn.IsDropDownOpen=false;}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="layout")Appearance(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="help")Help(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="apps")Panel(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="games"){GameList(true);El<TextBox>("Names").Text="cs2\r\nDota2\r\nRustClient\r\nFortniteClient-Win64-Shipping";}await Task.Delay(200);win.UpdateLayout();var img=new RenderTargetBitmap((int)win.ActualWidth,(int)win.ActualHeight,96,96,PixelFormats.Pbgra32);
    img.Render(win);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(img));using(var f=File.Create("preview.png"))enc.Save(f);win.Close();
 #else
    timer.Start();if(cfg.Kind==0&&cfg.AutoConnect)await ConnectHapp();
