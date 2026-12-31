@@ -10,6 +10,10 @@ partial class Bridge {
    if(!face.TryGetGlyphTypeface(out glyph)||!glyph.FontUri.ToString().Contains("/fonts/inter-")||!glyph.CharacterToGlyphMap.ContainsKey('Я'))throw new Exception("Embedded Inter "+weight);
   }
   Console.WriteLine("OK: embedded Inter with Cyrillic in three weights");
+  Typography(false);Typography(true);
+  System.Windows.Media.GlyphTypeface display;
+  if(!new System.Windows.Media.Typeface(El<System.Windows.Controls.TextBlock>("Wordmark").FontFamily,System.Windows.FontStyles.Normal,System.Windows.FontWeights.Normal,System.Windows.FontStretches.Normal).TryGetGlyphTypeface(out display)||!display.FontUri.ToString().Contains("russoone")||!display.CharacterToGlyphMap.ContainsKey('Я'))throw new Exception("Russo One");
+  Console.WriteLine("OK: embedded Russo One and display switch");
   var sample=new Options{Happ=@"C:\Demo\Happ.exe",Delay=45,HttpPort=8888,AutoOpen=true};
   Validate(sample);
   var back=json.Deserialize<Options>(json.Serialize(sample));

@@ -22,7 +22,7 @@ partial class Bridge {
  static Button Btn(string id){return El<Button>(id);}
  static Brush Ink(string code){return (Brush)new BrushConverter().ConvertFromString(code);}
  static void Label(string id,string msg,string color=null){
-  var e=El<TextBlock>(id);e.Text=msg;if(color!=null)e.Foreground=Ink(color);
+  var e=El<TextBlock>(id);e.Text=id=="Summary"?msg.ToUpperInvariant():msg;if(color!=null)e.Foreground=Ink(color);
  }
  static string Via(string ip){
   uint index;

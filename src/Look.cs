@@ -117,7 +117,7 @@ partial class Bridge {
  }
  static void SaveLook(){
 #if !PREVIEW
-  try{Directory.CreateDirectory(gameDir);File.WriteAllText(lookPath,String.Join(",",palette,(int)El<Slider>("Radius").Value,(int)El<Slider>("Frost").Value,moving?1:0,(int)El<Slider>("Blur").Value,(int)El<Slider>("Light").Value,win.Topmost?1:0,LayoutMask()));}
+  try{Directory.CreateDirectory(gameDir);File.WriteAllText(lookPath,String.Join(",",palette,(int)El<Slider>("Radius").Value,(int)El<Slider>("Frost").Value,moving?1:0,(int)El<Slider>("Blur").Value,(int)El<Slider>("Light").Value,win.Topmost?1:0,LayoutMask(),El<CheckBox>("WideType").IsChecked==true?1:0));}
   catch(Exception e){Error(e);}
 #endif
  }
@@ -128,7 +128,15 @@ partial class Bridge {
   El<ScrollViewer>("Body").IsHitTestVisible=!show;System.Windows.Input.KeyboardNavigation.SetTabNavigation(El<ScrollViewer>("Body"),show?System.Windows.Input.KeyboardNavigationMode.None:System.Windows.Input.KeyboardNavigationMode.Continue);
   if(show)Btn("DoneLook").Focus();
  }
+ static void Typography(bool wide){
+  El<CheckBox>("WideType").IsChecked=wide;
+  win.Resources["DisplayFont"]=wide?new FontFamily(new Uri("pack://application:,,,/"),"./fonts/#Russo One, Segoe UI"):win.FontFamily;
+  win.Resources["DisplayWeight"]=wide?FontWeights.Normal:FontWeights.Bold;
+  win.Resources["DisplayWidth"]=new ScaleTransform(wide?1.19:1,1);
+ }
  static void SetupLook(){
+  Typography(true);
+  El<CheckBox>("WideType").Click+=(o,e)=>Typography(El<CheckBox>("WideType").IsChecked==true);
   cache[0,0]=(BitmapSource)El<Image>("Tide").Source;
   for(int i=0;i<titles.Length;i++){
    int n=i;var stack=new StackPanel();
@@ -140,8 +148,8 @@ partial class Bridge {
   }
   try{
    int[] a=File.ReadAllText(lookPath).Split(',').Select(Int32.Parse).ToArray();
-   if((a.Length!=7&&a.Length!=8)||a[0]<0||a[0]>=titles.Length)throw new FormatException();
-   LayoutTiles(a.Length==8?a[7]:31);SetLook(a[0],a[1],a[2],a[3]==1,a[4],a[5],a[6]==1);
+   if((a.Length<7||a.Length>9)||a[0]<0||a[0]>=titles.Length)throw new FormatException();
+   Typography(a.Length<9||a[8]==1);LayoutTiles(a.Length>=8?a[7]:31);SetLook(a[0],a[1],a[2],a[3]==1,a[4],a[5],a[6]==1);
   }catch{LayoutTiles(31);SetLook(0,34,60,true);}
   El<Grid>("Surface").SizeChanged+=(o,e)=>Shape();
   foreach(string n in new[]{"Radius","Frost","Blur","Light"})El<Slider>(n).ValueChanged+=(o,e)=>{if(!loadingLook)ApplyLook();};
@@ -150,7 +158,7 @@ partial class Bridge {
   Btn("Look").Click+=(o,e)=>{Preferences(false);Appearance(!El<Border>("Settings").IsVisible);};
   Btn("DoneLook").Click+=(o,e)=>Appearance(false);
   for(int i=0;i<6;i++)El<CheckBox>("Tile"+i).Click+=(o,e)=>LayoutTiles(LayoutMask());
-  Btn("ResetLook").Click+=(o,e)=>{LayoutTiles(31);SetLook(0,34,60,true);};
+  Btn("ResetLook").Click+=(o,e)=>{Typography(true);LayoutTiles(31);SetLook(0,34,60,true);};
   win.Closing+=(o,e)=>{if(El<Border>("Settings").IsVisible)SaveLook();};
   El<StackPanel>("Grip").MouseLeftButtonDown+=(o,e)=>{if(e.ClickCount==1&&e.LeftButton==System.Windows.Input.MouseButtonState.Pressed)win.DragMove();};
  }

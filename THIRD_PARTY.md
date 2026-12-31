@@ -12,3 +12,5 @@ Flux Game Community самостоятельно реализует интерф
 ## Шрифт
 
 [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) — Copyright (c) 2016 The Inter Project Authors. Начертания Regular, SemiBold и Bold включены без изменений по [SIL Open Font License 1.1](fonts/LICENSE.txt). Шрифт и лицензия встроены в EXE.
+
+[Russo One](https://github.com/google/fonts/tree/main/ofl/russoone) — Copyright (c) 2011-2012, Jovanny Lemonad. Файл шрифта включён без изменений по [SIL Open Font License 1.1](fonts/RussoOne-OFL.txt). Ширина заголовков меняется при отображении.

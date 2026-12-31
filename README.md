@@ -2,7 +2,7 @@
 
 Панель для Windows 10 и 11, которая запускает ваши локальные приложения и помогает проверить маршрут до игрового сервера.
 
-**Благодарности.** [Flowseal](https://github.com/Flowseal/zapret-discord-youtube) создал сборку **zapret-discord-youtube** для Windows. [bol-van](https://github.com/bol-van) разработал [Zapret](https://github.com/bol-van/zapret) и [Zapret2](https://github.com/bol-van/zapret2). [Happ](https://www.happ.su/main) — отдельный прокси-клиент. Flux Game — независимый проект. В приложение встроен шрифт [Inter](fonts/LICENSE.txt) с поддержкой кириллицы. Устанавливать его в Windows не требуется.
+**Благодарности.** [Flowseal](https://github.com/Flowseal/zapret-discord-youtube) создал сборку **zapret-discord-youtube** для Windows. [bol-van](https://github.com/bol-van) разработал [Zapret](https://github.com/bol-van/zapret) и [Zapret2](https://github.com/bol-van/zapret2). [Happ](https://www.happ.su/main) — отдельный прокси-клиент. Flux Game — независимый проект. В приложение встроены [Inter](fonts/LICENSE.txt) и [Russo One](fonts/RussoOne-OFL.txt) с поддержкой кириллицы. Устанавливать их в Windows не требуется. В разделе «Оформление» переключатель «Широкие заголовки» меняет шрифт заголовков и логотипа.
 
 ![Главное окно Flux Game в теме Оникс](docs/main.png)
 
