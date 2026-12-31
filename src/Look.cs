@@ -65,7 +65,13 @@ partial class Bridge {
  }
  static void Shape(){
   var root=El<Grid>("Surface");double r=El<Slider>("Radius").Value;
-  root.Clip=new RectangleGeometry(new Rect(0,0,root.ActualWidth,root.ActualHeight),r,r);
+  double w=root.ActualWidth,h=root.ActualHeight;
+  if(w<=2||h<=2)return;
+  // A soft inner edge over the white silhouette avoids a hard clip through the stroke.
+  var inner=new RectangleGeometry(new Rect(1,1,w-2,h-2),r-1,r-1);
+  root.OpacityMask=new DrawingBrush(new GeometryDrawing(Brushes.White,null,inner)){
+   ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(0,0,w,h),Stretch=Stretch.Fill
+  };
   El<Border>("Outline").CornerRadius=new CornerRadius(r);
  }
  static void Visible(string id,bool show){

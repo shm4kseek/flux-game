@@ -48,9 +48,7 @@
 <SolidColorBrush x:Key="HueCDE4FF" Color="#CDE4FF"/>
 <SolidColorBrush x:Key="HueC3E2FF" Color="#C3E2FF"/>
 <SolidColorBrush x:Key="HueF6FAFF" Color="#F6FAFF"/>
-<LinearGradientBrush x:Key="rim" StartPoint="0.13,0" EndPoint=".88,1">
-<GradientStop Color="#B6FFFFFF" Offset="0"/><GradientStop Color="#4FD1EDFF" Offset=".12"/><GradientStop Color="#22C4DFFF" Offset=".45"/><GradientStop Color="#46E2ECFF" Offset=".85"/><GradientStop Color="#8CE9FBFF" Offset="1"/>
-</LinearGradientBrush>
+<SolidColorBrush x:Key="rim" Color="#55FFFFFF"/>
 <LinearGradientBrush x:Key="ice" StartPoint="0,0" EndPoint=".28,1">
 <GradientStop Color="#43E9F8FF"/><GradientStop Color="#14DDEBFF" Offset=".23"/><GradientStop Color="#10C2D9FF" Offset=".75"/><GradientStop Color="#25B9E0FF" Offset="1"/>
 </LinearGradientBrush>
@@ -111,6 +109,8 @@
 </Track></Grid></ControlTemplate></Setter.Value></Setter>
 </Style>
 </Window.Resources>
+<Grid>
+<Border Name="Outline" Background="White" IsHitTestVisible="False"/>
 <Grid Name="Surface" Background="Black" ClipToBounds="True">
 <Image Name="Tide" Stretch="Fill" IsHitTestVisible="False"/>
 <Border Height="90" VerticalAlignment="Top" IsHitTestVisible="False"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="{DynamicResource TopTint}"/><GradientStop Color="#00041227" Offset="1"/></LinearGradientBrush></Border.Background></Border><DockPanel>
@@ -251,5 +251,5 @@
 <CheckBox Name="Motion" Foreground="{DynamicResource HueF6FAFF}" Content="Блики следуют за курсором" Margin="3,17,0,12"/>
 <Button Name="ResetLook" Content="Вернуть исходный вид" Padding="12,8" FontSize="13"/>
 </StackPanel></ScrollViewer></Border></Border>
-<Border Name="Outline" BorderBrush="{StaticResource rim}" BorderThickness="1" IsHitTestVisible="False"/>
+</Grid>
 </Grid></Window>
