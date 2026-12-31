@@ -1,0 +1,276 @@
+use serde_json::{json, Value as V};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+pub type Res<T> = Result<T, String>;
+pub fn root() -> PathBuf {
+    dirs::data_local_dir()
+        .expect("local data")
+        .join("FluxGameRust")
+}
+pub fn text<'a>(c: &'a V, k: &str) -> &'a str {
+    c[k].as_str().unwrap_or("")
+}
+pub fn flag(c: &V, k: &str) -> bool {
+    c[k] == true
+}
+pub fn num(c: &V, k: &str) -> u64 {
+    c[k].as_u64().unwrap_or_default()
+}
+pub fn hash(p: &str) -> Res<String> {
+    let f = fs::read(p).map_err(|e| e.to_string())?;
+    Ok(format!("{:X}", Sha256::digest(f)))
+}
+pub fn defaults() -> V {
+    let mut c = json!({
+    "Name":"Happ","Kind":0,"SocksPort":10808,"HttpPort":10809,"UseHttp":false,"Happ":"","Browser":"","Chat":"","Profile":"","Fingerprint":"","Others":[],
+    "ChatButton":"Открыть","BrowserButton":"Открыть","ChatActionId":0,"BrowserActionId":0,"Theme":4,"Accent":"#83ebd3","Radius":34,"CursorGlass":32,"BackgroundTransparency":0,"Frost":60,"Light":100,"Blur":0,"Mask":31,
+    "Wide":true,"Chart":true,"Stats":true,"Animate":true,"Compact":false,"Tray":false,"Pinned":false,"AutoPing":false,"Target":0,"IP":"","TickRate":15,"Samples":3,"Timeout":750,"Delay":15,"Games":"RustClient\ncs2\ndota2\nMinecraft\nRobloxPlayer","Rules":{},"AutoMode":false,"AutoOpen":false,"GameWidget":false,"Widget":false,"RequireFilter":true,"Elevated":true,"Wallpaper":"","ChatGame":false,"BrowserGame":false,"ZapGame":false
+    });
+    #[cfg(target_os = "macos")]
+    {
+        c["ChatActionId"] = json!(1);
+        for (key, name) in [
+            ("Happ", "Happ"),
+            ("Browser", "Google Chrome"),
+            ("Chat", "ChatGPT"),
+        ] {
+            let p = format!("/Applications/{name}.app");
+            if Path::new(&p).is_dir() {
+                c[key] = json!(p);
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        for (key, p) in [
+            ("Happ", r"C:\Program Files\FlyFrogLLC\Happ\Happ.exe"),
+            (
+                "Browser",
+                r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            ),
+        ] {
+            if Path::new(p).is_file() {
+                c[key] = json!(p);
+            }
+        }
+        if let Some(p) = dirs::data_local_dir() {
+            let p = p.join(r"Microsoft\WindowsApps\chatgpt-desktop.exe");
+            if p.exists() {
+                c["Chat"] = json!(p);
+            }
+        }
+    }
+    c
+}
+fn read(p: PathBuf) -> Option<V> {
+    serde_json::from_slice(&fs::read(p).ok()?).ok()
+}
+pub fn copy_keys(c: &mut V, v: &V, keys: &[&str]) {
+    for k in keys {
+        if !v[*k].is_null() {
+            c[*k] = v[*k].clone()
+        }
+    }
+}
+pub const LOOK: &[&str] = &[
+    "Theme",
+    "Accent",
+    "Radius",
+    "CursorGlass",
+    "BackgroundTransparency",
+    "Frost",
+    "Light",
+    "Blur",
+    "Mask",
+    "Wide",
+    "Chart",
+    "Stats",
+    "Animate",
+    "Compact",
+    "TickRate",
+];
+pub const VPN: &[&str] = &["Name", "Kind", "SocksPort", "HttpPort", "UseHttp", "Happ"];
+pub fn load() -> V {
+    let mut c = defaults();
+    if let Some(v) = read(root().join("settings.json")) {
+        if v.is_object() {
+            for (k, val) in v.as_object().unwrap() {
+                c[k] = val.clone();
+            }
+            if validate(&c).is_ok() {
+                return c;
+            }
+        }
+        return defaults();
+    }
+    #[cfg(windows)]
+    {
+        let old = root().parent().unwrap().join("FluxGameCommunity");
+        if let Some(v) = read(old.join("settings.json")) {
+            copy_keys(&mut c, &v, VPN);
+            copy_keys(
+                &mut c,
+                &v,
+                &[
+                    "Others",
+                    "Profile",
+                    "Fingerprint",
+                    "Browser",
+                    "Chat",
+                    "ChatButton",
+                    "BrowserButton",
+                    "BrowserActionId",
+                    "ChatActionId",
+                    "Timeout",
+                    "Samples",
+                    "RequireFilter",
+                    "Elevated",
+                    "Delay",
+                ],
+            );
+        }
+        if let Some(v) = read(old.join("studio.json")) {
+            copy_keys(&mut c, &v, LOOK);
+            copy_keys(&mut c, &v, &["Wallpaper"]);
+        }
+        if let Ok(s) = fs::read_to_string(old.join("glass.ini")) {
+            let a: Vec<_> = s.trim().split(',').collect();
+            for (i, k) in [
+                (0, "Theme"),
+                (1, "Radius"),
+                (2, "Frost"),
+                (5, "Light"),
+                (7, "Mask"),
+            ] {
+                if let Some(n) = a.get(i).and_then(|s| s.parse::<u32>().ok()) {
+                    c[k] = json!(n)
+                }
+            }
+        }
+        if let Ok(s) = fs::read_to_string(old.join("games.txt")) {
+            c["Games"] = json!(s.trim_start_matches('\u{feff}'));
+        }
+        if let Ok(s) = fs::read_to_string(old.join("ping.ini")) {
+            let a: Vec<_> = s.trim().split(',').collect();
+            if a.len() == 3 {
+                c["Target"] = json!(a[1].parse::<u32>().unwrap_or(0));
+                if a[2].parse::<std::net::Ipv4Addr>().is_ok() {
+                    c["Target"] = json!(3);
+                    c["IP"] = json!(a[2]);
+                }
+            }
+        }
+    }
+    if validate(&c).is_ok() {
+        c
+    } else {
+        defaults()
+    }
+}
+pub fn validate(c: &V) -> Res<()> {
+    for (k, l, h) in [
+        ("Kind", 0, 2),
+        ("SocksPort", 1, 65535),
+        ("HttpPort", 1, 65535),
+        ("TickRate", 5, 300),
+        ("Timeout", 100, 5000),
+        ("Samples", 1, 10),
+        ("Target", 0, 3),
+        ("ChatActionId", 0, 2),
+        ("BrowserActionId", 0, 1),
+        ("Theme", 0, 7),
+        ("Mask", 0, 63),
+        ("Delay", 0, 180),
+        ("Light", 20, 100),
+        ("Frost", 0, 100),
+        ("CursorGlass", 0, 100),
+        ("BackgroundTransparency", 0, 100),
+        ("Radius", 14, 56),
+        ("Blur", 0, 35),
+    ] {
+        if !c[k].as_u64().is_some_and(|x| (l..=h).contains(&x)) {
+            return Err(format!("{k} · допустимо {l}–{h}"));
+        }
+    }
+    if !c["Others"].is_array() || !c["Rules"].is_object() || !c["Games"].is_string() {
+        return Err("Проверьте список игр и профилей".into());
+    }
+    for v in c["Rules"].as_object().unwrap().values() {
+        if v.get("TickRate").is_some() && !(5..=300).contains(&num(v, "TickRate")) {
+            return Err("Интервал игры от 5 до 300 секунд".into());
+        }
+    }
+    for field in ["Wide", "Chart", "Stats", "Animate", "Compact"] {
+        if !c[field].is_boolean() {
+            return Err("Некорректный переключатель".into());
+        }
+    }
+    let accent = text(c, "Accent");
+    if accent.len() != 7
+        || !accent.starts_with('#')
+        || !accent[1..].bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("Проверьте цвет".into());
+    }
+    if text(c, "Name").trim().is_empty() {
+        return Err("Введите название профиля".into());
+    }
+    if num(c, "Target") == 3 {
+        super::platform::address(text(c, "IP"))?;
+    }
+    Ok(())
+}
+pub fn save(c: &V) -> Res<()> {
+    validate(c)?;
+    let dir = root();
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join("settings.tmp");
+    fs::write(&tmp, serde_json::to_vec_pretty(c).unwrap())
+        .and_then(|_| fs::rename(tmp, dir.join("settings.json")))
+        .map_err(|e| e.to_string())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn settings() {
+        let mut c = defaults();
+        validate(&c).unwrap();
+        c["HttpPort"] = json!(65536);
+        assert!(validate(&c).is_err());
+    }
+    #[test]
+    fn cursor_glass() {
+        let mut c = defaults();
+        for level in [0, 100] {
+            c["CursorGlass"] = json!(level);
+            validate(&c).unwrap();
+            let mut p = json!({});
+            copy_keys(&mut p, &c, LOOK);
+            assert_eq!(p["CursorGlass"], level);
+            assert_eq!(p["Radius"], 34);
+            assert_eq!(p["BackgroundTransparency"], 0);
+        }
+        c["CursorGlass"] = json!(101);
+        assert!(validate(&c).is_err());
+    }
+    #[test]
+    fn shared() {
+        let mut c = json!({});
+        copy_keys(&mut c, &defaults(), LOOK);
+        for k in [
+            "Happ",
+            "Chat",
+            "IP",
+            "Profile",
+            "Games",
+            "AutoMode",
+            "Wallpaper",
+        ] {
+            assert!(c.get(k).is_none())
+        }
+    }
+}
