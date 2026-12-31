@@ -53,7 +53,7 @@ partial class Bridge {
    route=Via("1.1.1.1");
    off=FilterOff();
    active=Active();valid=Verified();ok=Directory.Exists(folder);
-   ready=Socks();
+   ready=Ready();
   }
  }
  const string amber="#FFD097",green="#86E9CF",dim="#B8C2D3";
@@ -62,11 +62,12 @@ partial class Bridge {
   if(busy)return;
   busy=true;
   try{
-   var s=await Task.Run(()=>new Snapshot());
+   var prior=cfg;var s=await Task.Run(()=>new Snapshot());
+   if(prior!=cfg)s=await Task.Run(()=>new Snapshot());
    bool direct=Physical(s.route);bool warning=(!direct||s.tun)||s.proxy||s.valid&&!s.off||s.route=="нет маршрута";
    El<System.Windows.Shapes.Ellipse>("Signal").Fill=Ink(warning?amber:green);
-   Label("Summary",s.proxy?"Системный прокси":direct?"Прямое подключение":inGame&&Physical(s.route)?"Прямой маршрут активен":s.tun?"Туннель Happ активен":s.proxy?"Включён системный прокси":!s.off?"Проверьте Game Filter":warning?"Маршрут не найден":"Проверьте маршрут");
-   Label("Advice",s.proxy?"Игровые лаунчеры могут использовать прокси Windows. Проверьте настройки Chrome и ChatGPT.":direct?"Windows отправляет трафик через сеть провайдера. Для проверки игры введите IP сервера.":inGame&&Physical(s.route)?"Основной IPv4 идёт через провайдера. Chrome использует прокси Happ. Проверьте пинг до сервера ниже.":s.tun?"Игры могут идти через VPN. Чтобы играть напрямую, отключите TUN в Happ.":s.proxy?"Некоторые приложения могут использовать системный прокси. Проверьте настройки Happ.":!s.off?"Проверьте настройки игрового фильтра в service.bat.":"Проверьте маршрут до игрового сервера по его IP. Для разных адресов он может отличаться.");
+   Label("Summary",s.proxy?"Системный прокси":direct?"Физический адаптер":inGame&&Physical(s.route)?"Прямой маршрут активен":s.tun?"Туннель Happ активен":s.proxy?"Включён системный прокси":!s.off?"Проверьте Game Filter":warning?"Маршрут не найден":"Проверьте маршрут");
+   Label("Advice",s.proxy?"Игровые лаунчеры могут использовать прокси Windows. Проверьте настройки Chrome и ChatGPT.":direct?"Для 1.1.1.1 выбран физический адаптер. Для проверки игры введите IP сервера.":inGame&&Physical(s.route)?"Основной IPv4 идёт через провайдера. Проверьте настройки прокси. Проверьте пинг до сервера ниже.":s.tun?"Игры могут идти через VPN. Чтобы играть напрямую, отключите TUN в Happ.":s.proxy?"Некоторые приложения могут использовать системный прокси. Проверьте настройки Happ.":!s.off?"Проверьте настройки игрового фильтра в service.bat.":"Проверьте маршрут до игрового сервера по его IP. Для разных адресов он может отличаться.");
    Label("Route",""+s.route);
    El<TextBlock>("Route").ToolTip="Маршрут Windows до 1.1.1.1 через адаптер "+s.route;
    Label("Game",!s.valid?"Выберите профиль":s.off?"Game Filter выключен":"Проверьте Game Filter",s.off?green:amber);
@@ -76,7 +77,7 @@ partial class Bridge {
    Btn("StartZap").IsEnabled=s.valid&&!s.active&&(s.off||!cfg.RequireFilter);
    Btn("StopZap").IsEnabled=(s.active)&&s.ok;
    if(!connecting)SetConnect(s.ready);
-   Label("Socks",s.ready?"SOCKS5 доступен":"SOCKS5 недоступен",s.ready?green:amber);
+   Label("Socks",cfg.Name+" · "+(cfg.Kind==2?"только запуск":s.ready?(cfg.UseHttp?"HTTP-порт открыт":"SOCKS5 доступен"):Protocol+" недоступен"),cfg.Kind==2?dim:s.ready?green:amber);
    Label("Stamp","Обновлено в "+DateTime.Now.ToString("HH:mm:ss")+"");
   }catch(Exception e){
 #if PREVIEW
@@ -174,13 +175,13 @@ partial class Bridge {
 #if PREVIEW
 
    if(!Btn("ConnectHapp").IsEnabled && Btn("ConnectHapp").Content.ToString().StartsWith("Проверяю"))throw new Exception("Startup failed"); El<TextBox>("Ip").Text="1.1.1.1";Label("Result",Via("1.1.1.1"));Help(true);Help(false);
-   Label("Route","Wi-Fi"); Label("Summary","Прямое подключение"); Label("Advice","Введите IPv4 сервера, чтобы проверить маршрут и задержку."); Label("Zap","Выберите профиль Zapret");Label("Socks","Проверка локального прокси");Label("Stamp","Flux Game Community");
+   Label("Route","Wi-Fi"); Label("Summary","Физический адаптер"); Label("Advice","Введите IPv4 сервера, чтобы проверить маршрут и задержку."); Label("Zap","Выберите профиль Zapret");Label("Socks","Happ · проверка локального прокси");Label("Stamp","Flux Game Community");
    El<TextBox>("Ip").Clear();Label("Result","Укажите IP до запуска игры, чтобы сравнить задержку.");win.UpdateLayout();
    if(ConnectLabel(false,false)!="Подключить Happ"||ConnectLabel(true,false)!="SOCKS5 активен")throw new Exception();
-   Colorize(4);TestOptions();SetConnect(false);Label("Game","Выберите профиль");Btn("StopZap").Visibility=Visibility.Collapsed;Btn("StartZap").Visibility=Visibility.Visible;Btn("StartZap").IsEnabled=false;El<System.Windows.Shapes.Ellipse>("Signal").Fill=Ink(green);Label("ModeInfo","Обычный режим");if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="yes")Preferences(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="help")Help(true);await Task.Delay(200);win.UpdateLayout();var img=new RenderTargetBitmap((int)win.ActualWidth,(int)win.ActualHeight,96,96,PixelFormats.Pbgra32);
+   Colorize(4);TestOptions();SetConnect(false);Label("Game","Выберите профиль");Btn("StopZap").Visibility=Visibility.Collapsed;Btn("StartZap").Visibility=Visibility.Visible;Btn("StartZap").IsEnabled=false;El<System.Windows.Shapes.Ellipse>("Signal").Fill=Ink(green);Label("ModeInfo","Обычный режим");if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="yes"){Preferences(true);ListBoxVpn.IsDropDownOpen=true;win.UpdateLayout();ListBoxVpn.IsDropDownOpen=false;}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="layout")Appearance(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="help")Help(true);await Task.Delay(200);win.UpdateLayout();var img=new RenderTargetBitmap((int)win.ActualWidth,(int)win.ActualHeight,96,96,PixelFormats.Pbgra32);
    img.Render(win);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(img));using(var f=File.Create("preview.png"))enc.Save(f);win.Close();
 #else
-   timer.Start();if(cfg.AutoConnect&&!Socks())await ConnectHapp();
+   timer.Start();if(cfg.Kind==0&&cfg.AutoConnect)await ConnectHapp();
    if(!File.Exists(settingsFile))Preferences(true);
 #endif
   };

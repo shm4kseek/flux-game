@@ -74,6 +74,31 @@
 </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 <Style x:Key="tool" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="12,9"/><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="FontSize" Value="14"/></Style>
 <Style x:Key="seg" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Padding" Value="10,10"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+<Style TargetType="ComboBox">
+<Setter Property="Foreground" Value="White"/>
+<Setter Property="ItemContainerStyle"><Setter.Value>
+<Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="White"/>
+<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+<Border Name="item" Padding="10,8" CornerRadius="7" Background="Transparent"><ContentPresenter/></Border>
+<ControlTemplate.Triggers>
+<Trigger Property="IsSelected" Value="True"><Setter TargetName="item" Property="Background" Value="#224FBFEF"/></Trigger>
+<Trigger Property="IsHighlighted" Value="True"><Setter TargetName="item" Property="Background" Value="#44FFFFFF"/></Trigger>
+</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+</Setter.Value></Setter>
+<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+<Grid><ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}">
+<ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+<Border Name="edge" Background="#16FFFFFF" BorderBrush="#608DACCE" BorderThickness="1" CornerRadius="10">
+<Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Stroke="White" StrokeThickness="1.5" Data="M0 0 L4 4 L8 0"/></Border>
+<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="edge" Property="Background" Value="#28FFFFFF"/></Trigger></ControlTemplate.Triggers>
+</ControlTemplate></ToggleButton.Template></ToggleButton>
+<ContentPresenter Margin="10,0,28,0" IsHitTestVisible="False" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+<Popup Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}">
+<Border Width="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}" Margin="0,3" Padding="4" Background="#FF161C27" CornerRadius="12" BorderBrush="#608DACCE" BorderThickness="1">
+<ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></Border></Popup>
+<Border Name="focus" IsHitTestVisible="False" CornerRadius="10" BorderThickness="1"/>
+</Grid><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="focus" Property="BorderBrush" Value="#AAF4FF"/></Trigger></ControlTemplate.Triggers>
+</ControlTemplate></Setter.Value></Setter></Style>
 <Style TargetType="Slider">
 <Setter Property="Height" Value="25"/><Setter Property="IsMoveToPointEnabled" Value="True"/>
 <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
@@ -99,13 +124,13 @@
 </StackPanel>
 <StackPanel Name="Grip" Background="Transparent" Orientation="Horizontal" VerticalAlignment="Stretch"><Path Stroke="{DynamicResource HueE3FBFF}" StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2 23 L11 8 Q14 3 19 3 H32 M10 25 L15 17 Q17 14 21 14 H26" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center">Flux <Run FontWeight="Normal" Foreground="{DynamicResource HueC5E5FF}">Game</Run></TextBlock></StackPanel>
 </DockPanel>
-<ScrollViewer Name="Body" VerticalScrollBarVisibility="Auto"><StackPanel Margin="32,0,32,12" MaxWidth="990">
+<ScrollViewer Name="Body" VerticalScrollBarVisibility="Auto"><StackPanel Name="Dashboard" Margin="32,0,32,12" MaxWidth="990">
 <Grid MinHeight="174" Margin="4,0,0,10"><StackPanel VerticalAlignment="Center" Margin="0,0,0,4">
 <StackPanel Orientation="Horizontal"><Ellipse Name="Signal" Fill="#78FBDD" Width="9" Height="9" Margin="1,0,10,0"><Ellipse.Effect><DropShadowEffect ShadowDepth="0" Color="#84FFE0" BlurRadius="10"/></Ellipse.Effect></Ellipse>
 <TextBlock Name="Route" Foreground="{DynamicResource HueD7EDFF}" FontSize="14" FontWeight="Medium"/></StackPanel>
 <TextBlock Name="Summary" FontSize="32" FontWeight="SemiBold" Margin="0,8,0,6">Проверяю сеть…</TextBlock>
 <TextBlock Name="Advice" Foreground="{DynamicResource HueD6E4FB}" FontSize="14" LineHeight="21" MaxWidth="545" HorizontalAlignment="Left"/>
-<StackPanel Orientation="Horizontal"><Button Name="ConnectHapp" Width="177" Padding="12,9" Margin="0,17,10,0" Background="{DynamicResource HueDCF5FF}" Foreground="{DynamicResource Hue092736}" Content="Проверяю Happ…"/><Button Name="OpenHapp" HorizontalAlignment="Left" Padding="17,9" Margin="0,17,0,0"><StackPanel Orientation="Horizontal"><TextBlock>Открыть Happ</TextBlock><TextBlock FontFamily="Segoe MDL2 Assets" Margin="11,4,0,0" FontSize="11">&#xE8A7;</TextBlock></StackPanel></Button><Button Name="QuickChat" Margin="10,17,0,0" Padding="16,9" Background="{DynamicResource Hue4556C9CD}" ToolTip="Запустить приложение ChatGPT через локальный прокси Happ"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Margin="0,3,9,0">&#xE8BD;</TextBlock><TextBlock Name="QuickLabel">ChatGPT через Happ</TextBlock></StackPanel></Button></StackPanel>
+<WrapPanel><Button Name="ConnectHapp" MinWidth="155" Padding="12,9" Margin="0,17,10,0" Background="{DynamicResource HueDCF5FF}" Foreground="{DynamicResource Hue092736}" Content="Проверяю Happ…"/><Button Name="OpenHapp" HorizontalAlignment="Left" Padding="17,9" Margin="0,17,0,0"><StackPanel Orientation="Horizontal"><TextBlock Name="ClientTitle">Открыть Happ</TextBlock><TextBlock FontFamily="Segoe MDL2 Assets" Margin="11,4,0,0" FontSize="11">&#xE8A7;</TextBlock></StackPanel></Button><Button Name="QuickChat" Margin="10,17,0,0" Padding="16,9" Background="{DynamicResource Hue4556C9CD}" ToolTip="Запустить приложение ChatGPT через локальный прокси"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Margin="0,3,9,0">&#xE8BD;</TextBlock><TextBlock Name="QuickLabel">ChatGPT через прокси</TextBlock></StackPanel></Button></WrapPanel>
 </StackPanel></Grid>
 <DockPanel>
 <Button Name="EditGames" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Margin="0,4,9,0">&#xE7FC;</TextBlock><TextBlock>Список игр</TextBlock></StackPanel></Button>
@@ -115,11 +140,11 @@
 <TextBlock Name="ModeInfo" FontSize="13" Foreground="{DynamicResource HueE0EAFF}" Margin="9,9,0,15">Обычный режим   ·   Маршруты без изменений</TextBlock>
 <Border Name="Services" Style="{StaticResource card}" Padding="0" Background="#AF0C1D39"><Border Background="{StaticResource ice}" CornerRadius="25" Padding="22,4">
 <StackPanel>
-<DockPanel MinHeight="76"><Grid Width="179" DockPanel.Dock="Right" VerticalAlignment="Center"><Button Name="StartZap" Content="Запустить Zapret"/><Button Name="StopZap" Visibility="Collapsed" Content="Папка Zapret" Foreground="#FFE2DB" Background="#665C2737"/></Grid>
+<DockPanel Name="ZapRow" MinHeight="76"><Grid Width="179" DockPanel.Dock="Right" VerticalAlignment="Center"><Button Name="StartZap" Content="Запустить Zapret"/><Button Name="StopZap" Visibility="Collapsed" Content="Папка Zapret" Foreground="#FFE2DB" Background="#665C2737"/></Grid>
 <Border CornerRadius="24" Width="44" Height="44" Margin="0,0,15,0" Background="{DynamicResource Hue408997FF}" BorderBrush="{StaticResource rim}" BorderThickness="1"><Path Data="M4 2 H22 Q26 2 26 6 V15 Q26 19 22 19 H13 L6 24 V19 H4 Q1 19 1 15 V6 Q1 2 4 2 Z M7 9 H20 M7 13 H15" Stroke="White" StrokeThickness="1.7" VerticalAlignment="Center" HorizontalAlignment="Center"/></Border>
 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource head}">Discord</TextBlock><TextBlock Name="Zap" Style="{StaticResource mini}" Margin="0,3,0,0"/></StackPanel></DockPanel>
-<Border Background="{DynamicResource Hue35DEF0FF}" Height="1" Margin="59,0,0,0"/>
-<DockPanel MinHeight="76"><Button Name="Chrome" Content="Настроить" Width="179" DockPanel.Dock="Right" VerticalAlignment="Center" ToolTip="Прокси Браузер и ChatGPT"/>
+<Border Name="SeparatorLine" Background="{DynamicResource Hue35DEF0FF}" Height="1" Margin="59,0,0,0"/>
+<DockPanel Name="AppsRow" MinHeight="76"><Button Name="Chrome" Content="Настроить" Width="179" DockPanel.Dock="Right" VerticalAlignment="Center" ToolTip="Прокси Браузер и ChatGPT"/>
 <Border CornerRadius="24" Width="44" Height="44" Margin="0,0,15,0" Background="{DynamicResource Hue304CE9FF}" BorderBrush="{StaticResource rim}" BorderThickness="1"><Path Stroke="{DynamicResource HueCAFFFB}" StrokeThickness="1.7" Data="M1 12 A11 11 0 1 0 23 12 A11 11 0 1 0 1 12 M12 1 C5 6 5 18 12 23 C19 18 19 6 12 1 M1 12 H23 M3 6 Q12 9 21 6 M3 18 Q12 15 21 18" VerticalAlignment="Center" HorizontalAlignment="Center"/></Border>
 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource head}">Браузер и ChatGPT</TextBlock><TextBlock Name="Socks" Style="{StaticResource mini}" Margin="0,3,0,0"/></StackPanel></DockPanel>
 </StackPanel></Border></Border>
@@ -138,17 +163,17 @@
 <TextBox Name="Names" Height="Auto" MaxHeight="312" Padding="12" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource Hue10121A}" BorderBrush="{DynamicResource Hue484464}" Foreground="{DynamicResource HueF5EEFF}" CaretBrush="White" FontSize="15"/>
 </DockPanel></Border></Border>
 <Border Name="Apps" Background="{DynamicResource Hue9F050E22}" Visibility="Collapsed" Margin="0,59,0,0"><Border Style="{StaticResource card}" VerticalAlignment="Center" Width="414" Padding="22,17"><StackPanel>
-<DockPanel><Button Name="Dismiss" DockPanel.Dock="Right" Content="✕" Padding="10,5" ToolTip="Закрыть"/><TextBlock FontWeight="SemiBold" FontSize="20">Happ  ·  Приложения</TextBlock></DockPanel>
+<DockPanel><Button Name="Dismiss" DockPanel.Dock="Right" Content="✕" Padding="10,5" ToolTip="Закрыть"/><TextBlock FontWeight="SemiBold" FontSize="20">Приложения</TextBlock></DockPanel>
 <TextBlock Style="{StaticResource mini}" Margin="0,13,0,7">Браузер · отдельные профили</TextBlock>
-<UniformGrid Columns="2"><Button Name="Pin" Content="Через Happ" Foreground="{DynamicResource Hue112D25}" Background="{DynamicResource HueD0EDFF}" Margin="0,0,4,0"/><Button Name="ClearProxy" Content="Напрямую" Margin="4,0,0,0"/></UniformGrid>
-<TextBlock Style="{StaticResource mini}" Margin="0,13,0,7">ChatGPT · через Happ</TextBlock>
-<UniformGrid Columns="2"><Button Name="DesktopChat" Content="Приложение" Foreground="{DynamicResource Hue251E3C}" Background="{DynamicResource HueDCF3FF}" Margin="0,0,4,0"/><Button Name="WebChat" Content="Сайт через Happ" Margin="4,0,0,0"/></UniformGrid>
+<UniformGrid Columns="2"><Button Name="Pin" Content="Через прокси" Foreground="{DynamicResource Hue112D25}" Background="{DynamicResource HueD0EDFF}" Margin="0,0,4,0"/><Button Name="ClearProxy" Content="Напрямую" Margin="4,0,0,0"/></UniformGrid>
+<TextBlock Style="{StaticResource mini}" Margin="0,13,0,7">ChatGPT · через прокси</TextBlock>
+<UniformGrid Columns="2"><Button Name="DesktopChat" Content="Приложение" Foreground="{DynamicResource Hue251E3C}" Background="{DynamicResource HueDCF3FF}" Margin="0,0,4,0"/><Button Name="WebChat" Content="Сайт через прокси" Margin="4,0,0,0"/></UniformGrid>
 <TextBlock Name="Feedback" Style="{StaticResource mini}" Margin="0,13,0,0"/>
 </StackPanel></Border></Border>
 <Border Name="Help" Background="{DynamicResource HueD00C0D17}" Visibility="Collapsed" Margin="0,60,0,0"><Border Style="{StaticResource card}" VerticalAlignment="Center" Width="528" Padding="26"><StackPanel>
 <TextBlock FontWeight="SemiBold" FontSize="22" Margin="0,0,0,15">Flux Game Community</TextBlock>
 <TextBlock Style="{StaticResource mini}" Margin="0,0,0,12">Независимая панель Windows. Установите нужные программы отдельно и выберите файлы в «Подключениях». Используйте только доверенные профили.</TextBlock>
-<TextBlock Style="{StaticResource mini}" Margin="0,0,0,12">В режиме «Авто» Flux отслеживает игры из списка и запускает выбранные приложения. Для прямого маршрута настройте Happ в режиме локального прокси без системного туннеля. Для остановки Zapret используйте средства своей сборки.</TextBlock>
+<TextBlock Style="{StaticResource mini}" Margin="0,0,0,12">В режиме «Авто» Flux отслеживает игры из списка и запускает выбранные приложения. Для прямого маршрута настройте клиент в режиме локального прокси без системного туннеля. Для остановки Zapret используйте средства своей сборки.</TextBlock>
 <TextBlock FontWeight="SemiBold" Margin="0,4,0,6">Авторы сторонних проектов</TextBlock>
 <Button Name="Flowseal" Margin="0,0,0,7" Content="Flowseal · сборка zapret-discord-youtube ↗"/>
 <Button Name="Bolvan" Margin="0,0,0,10" Content="bol-van · разработчик Zapret и Zapret2 ↗"/>
@@ -159,23 +184,48 @@
 <Border Style="{StaticResource card}" Background="{DynamicResource HueFC0B1B32}" Width="585" VerticalAlignment="Center"><DockPanel>
 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8"><Button Name="DetectApps" Content="Найти программы" DockPanel.Dock="Right" Padding="12,7" FontSize="13"/><TextBlock FontSize="21" FontWeight="SemiBold">Подключения</TextBlock></DockPanel>
 <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" Orientation="Horizontal" HorizontalAlignment="Right"><Button Name="CancelPrefs" Content="Отмена"/><Button Name="SavePrefs" Content="Сохранить" Margin="8,0,0,0" Background="White" Foreground="#0B1830"/></StackPanel>
-<ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,10,0">
+<ScrollViewer Name="PrefsScroll" VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,10,0">
 <StackPanel.Resources><Style TargetType="TextBox"><Setter Property="Background" Value="#30111624"/><Setter Property="Foreground" Value="White"/><Setter Property="CaretBrush" Value="White"/><Setter Property="Padding" Value="8,6"/><Setter Property="BorderBrush" Value="#608DACCE"/></Style></StackPanel.Resources>
-<TextBlock Style="{StaticResource mini}">Можно настроить только нужные программы. Подписку и сервер выбирайте в самом Happ.</TextBlock>
-<TextBlock Style="{StaticResource head}" Foreground="#A1E7FF" Margin="0,14,0,3">Happ</TextBlock><TextBlock Style="{StaticResource mini}" Margin="0,6,0,3">Файл клиента Happ.exe</TextBlock><DockPanel><Button Name="PickHapp" DockPanel.Dock="Right" FontSize="13" Padding="13,7" Margin="7,0,0,0" Content="Обзор"/><TextBox Name="OptHapp" AutomationProperties.Name="Файл клиента Happ.exe"/></DockPanel><UniformGrid Columns="3"><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Порт SOCKS5</TextBlock><TextBox Name="OptSocksPort" MaxLength="5" AutomationProperties.Name="Порт SOCKS5"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Порт HTTP</TextBlock><TextBox Name="OptHttpPort" MaxLength="5" AutomationProperties.Name="Порт HTTP"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Ожидание, с</TextBlock><TextBox Name="OptWait" MaxLength="5" AutomationProperties.Name="Ожидание, с"/></StackPanel></UniformGrid>
-<CheckBox Name="OptAutoOpen" Foreground="White" Margin="2,6,0,4" Content="Открывать Happ вместе с Flux"/><CheckBox Name="OptAutoConnect" Foreground="White" Margin="2,6,0,4" Content="Подключать выбранный сервер при запуске Flux"/>
+<TextBlock Style="{StaticResource mini}">Выберите профиль и нажмите «Сохранить», чтобы сделать его активным.</TextBlock>
+<TextBlock Style="{StaticResource head}" Foreground="#A1E7FF" Margin="0,14,0,3">Профили VPN</TextBlock>
+<DockPanel Margin="0,6,0,10">
+<Button Name="DeleteVpn" ToolTip="Убрать профиль из Flux при сохранении. Файлы останутся на компьютере." Content="Удалить" DockPanel.Dock="Right" FontSize="13" Padding="12,7" Margin="6,0,0,0"/>
+<Button Name="NewVpn" Content="+ Добавить" DockPanel.Dock="Right" FontSize="13" Padding="12,7" Margin="6,0,0,0"/>
+<ComboBox Name="VpnList" MinHeight="32" Padding="9,6" AutomationProperties.Name="Профили VPN"/></DockPanel>
+<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+<StackPanel Margin="0,0,10,0"><TextBlock Style="{StaticResource mini}" Margin="0,0,0,4">Название на панели</TextBlock>
+<TextBox Name="VpnName" MaxLength="24" Height="32" Padding="6,4" AutomationProperties.Name="Название профиля"/></StackPanel>
+<StackPanel Grid.Column="1"><TextBlock Style="{StaticResource mini}" Margin="0,0,0,4">Как работает клиент</TextBlock>
+<ComboBox Name="VpnKind" FontSize="13" Height="32" Padding="7,5" AutomationProperties.Name="Тип подключения">
+<ComboBoxItem>Happ · подключение по кнопке</ComboBoxItem>
+<ComboBoxItem>Свой клиент · локальный прокси</ComboBoxItem>
+<ComboBoxItem>Только запуск приложения</ComboBoxItem>
+</ComboBox></StackPanel></Grid>
+<TextBlock Name="VpnHint" Style="{StaticResource mini}" Margin="0,8,0,3"/>
+<TextBlock Style="{StaticResource mini}" Margin="0,6,0,3">Файл VPN-клиента (.exe)</TextBlock><DockPanel><Button Name="PickHapp" DockPanel.Dock="Right" FontSize="13" Padding="13,7" Margin="7,0,0,0" Content="Обзор"/><TextBox Name="OptHapp" AutomationProperties.Name="Файл VPN-клиента"/></DockPanel><UniformGrid Name="VpnPorts" Columns="3"><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Порт SOCKS5</TextBlock><TextBox Name="OptSocksPort" MaxLength="5" AutomationProperties.Name="Порт SOCKS5"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Порт HTTP</TextBlock><TextBox Name="OptHttpPort" MaxLength="5" AutomationProperties.Name="Порт HTTP"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Ожидание, с</TextBlock><TextBox Name="OptWait" MaxLength="5" AutomationProperties.Name="Ожидание, с"/></StackPanel></UniformGrid>
+<CheckBox Name="OptUseHttp" Foreground="White" Margin="2,6,0,4" Content="Браузер через HTTP вместо SOCKS5"/>
+<CheckBox Name="OptAutoOpen" Foreground="White" Margin="2,6,0,4" Content="Открывать клиент вместе с Flux"/><CheckBox Name="OptAutoConnect" Foreground="White" Margin="2,6,0,4" Content="Подключать Happ при запуске Flux"/>
 <TextBlock Style="{StaticResource head}" Foreground="#A1E7FF" Margin="0,14,0,3">Zapret</TextBlock><TextBlock Style="{StaticResource mini}" Margin="0,6,0,3">Доверенный профиль .bat или .cmd</TextBlock><DockPanel><Button Name="PickProfile" DockPanel.Dock="Right" FontSize="13" Padding="13,7" Margin="7,0,0,0" Content="Обзор"/><TextBox Name="OptProfile" AutomationProperties.Name="Доверенный профиль .bat или .cmd"/></DockPanel><CheckBox Name="OptElevated" Foreground="White" Margin="2,6,0,4" Content="Запрашивать права администратора при запуске профиля"/><CheckBox Name="OptRequireFilter" Foreground="White" Margin="2,6,0,4" Content="Блокировать запуск при активном Game Filter"/>
-<TextBlock Style="{StaticResource head}" Foreground="#A1E7FF" Margin="0,14,0,3">Приложения</TextBlock><TextBlock Style="{StaticResource mini}" Margin="0,6,0,3">Браузер Chromium (.exe)</TextBlock><DockPanel><Button Name="PickBrowser" DockPanel.Dock="Right" FontSize="13" Padding="13,7" Margin="7,0,0,0" Content="Обзор"/><TextBox Name="OptBrowser" AutomationProperties.Name="Браузер Chromium (.exe)"/></DockPanel><TextBlock Style="{StaticResource mini}" Margin="0,6,0,3">Приложение ChatGPT (.exe)</TextBlock><DockPanel><Button Name="PickChat" DockPanel.Dock="Right" FontSize="13" Padding="13,7" Margin="7,0,0,0" Content="Обзор"/><TextBox Name="OptChat" AutomationProperties.Name="Приложение ChatGPT (.exe)"/></DockPanel><CheckBox Name="OptUseHttp" Foreground="White" Margin="2,6,0,4" Content="Браузер через HTTP вместо SOCKS5"/>
-<TextBlock Style="{StaticResource head}" Foreground="#A1E7FF" Margin="0,14,0,3">Игровой режим</TextBlock><CheckBox Name="OptAutoMode" Foreground="White" Margin="2,6,0,4" Content="Выбирать «Авто» при запуске Flux"/><CheckBox Name="OptLaunchBrowser" Foreground="White" Margin="2,6,0,4" Content="Запускать браузер с прокси при входе в игру"/><CheckBox Name="OptOpenChat" Foreground="White" Margin="2,6,0,4" Content="Открывать ChatGPT через Happ при входе в игру"/>
+<TextBlock Style="{StaticResource head}" Foreground="#A1E7FF" Margin="0,14,0,3">Приложения</TextBlock><TextBlock Style="{StaticResource mini}" Margin="0,6,0,3">Браузер Chromium (.exe)</TextBlock><DockPanel><Button Name="PickBrowser" DockPanel.Dock="Right" FontSize="13" Padding="13,7" Margin="7,0,0,0" Content="Обзор"/><TextBox Name="OptBrowser" AutomationProperties.Name="Браузер Chromium (.exe)"/></DockPanel><TextBlock Style="{StaticResource mini}" Margin="0,6,0,3">Приложение ChatGPT (.exe)</TextBlock><DockPanel><Button Name="PickChat" DockPanel.Dock="Right" FontSize="13" Padding="13,7" Margin="7,0,0,0" Content="Обзор"/><TextBox Name="OptChat" AutomationProperties.Name="Приложение ChatGPT (.exe)"/></DockPanel>
+<TextBlock Style="{StaticResource head}" Foreground="#A1E7FF" Margin="0,14,0,3">Игровой режим</TextBlock><CheckBox Name="OptAutoMode" Foreground="White" Margin="2,6,0,4" Content="Выбирать «Авто» при запуске Flux"/><CheckBox Name="OptLaunchBrowser" Foreground="White" Margin="2,6,0,4" Content="Запускать браузер с прокси при входе в игру"/><CheckBox Name="OptOpenChat" Foreground="White" Margin="2,6,0,4" Content="Открывать ChatGPT через прокси при входе в игру"/>
 <UniformGrid Columns="3"><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Поиск игр, с</TextBlock><TextBox Name="OptPoll" MaxLength="5" AutomationProperties.Name="Поиск игр, с"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">После игры, с</TextBlock><TextBox Name="OptDelay" MaxLength="5" AutomationProperties.Name="После игры, с"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Статус сети, с</TextBlock><TextBox Name="OptRefresh" MaxLength="5" AutomationProperties.Name="Статус сети, с"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Запросы ping</TextBlock><TextBox Name="OptSamples" MaxLength="5" AutomationProperties.Name="Запросы ping"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Тайм-аут, мс</TextBlock><TextBox Name="OptTimeout" MaxLength="5" AutomationProperties.Name="Тайм-аут, мс"/></StackPanel></UniformGrid>
 <TextBlock Style="{StaticResource mini}" Margin="0,8">Список игр и запуск Zapret настраиваются в «Список игр». При выходе Flux не закрывает другие приложения.</TextBlock>
 </StackPanel></ScrollViewer></DockPanel></Border></Border>
 <Border Name="Settings" Background="{DynamicResource Hue13031127}" Visibility="Collapsed" Margin="0,62,0,0" Padding="16">
 <Border Style="{StaticResource card}" Width="417" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" Background="{DynamicResource HueFC0B1B32}" Padding="21,18">
-<ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+<ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,10,0">
 <DockPanel><Button Name="DoneLook" DockPanel.Dock="Right" Content="Готово" Background="{DynamicResource HueEFF7FF}" Foreground="{DynamicResource Hue112A48}" Padding="16,8"/><TextBlock VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold">Оформление</TextBlock></DockPanel>
 <TextBlock Margin="2,16,0,10" Foreground="{DynamicResource HueCDE4FF}" FontWeight="SemiBold">Цвет стекла</TextBlock>
 <UniformGrid Columns="5" Name="Swatches"/>
+<TextBlock Style="{StaticResource head}" Margin="2,6,0,6">Главный экран</TextBlock>
+<UniformGrid Columns="2" Margin="0,0,0,10">
+<CheckBox Name="Tile0" Foreground="White" Margin="3,6" Content="Discord и Zapret"/>
+<CheckBox Name="Tile1" Foreground="White" Margin="3,6" Content="Браузер и ChatGPT"/>
+<CheckBox Name="Tile2" Foreground="White" Margin="3,6" Content="Пинг сервера"/>
+<CheckBox Name="Tile3" Foreground="White" Margin="3,6" Content="Кнопка ChatGPT"/>
+<CheckBox Name="Tile4" Foreground="White" Margin="3,6" Content="Подсказки"/>
+<CheckBox Name="Tile5" Foreground="White" Margin="3,6" Content="Пинг сверху"/></UniformGrid>
+
 <DockPanel Margin="2,18,0,6"><TextBlock Name="RadiusText" DockPanel.Dock="Right" Foreground="{DynamicResource HueC3E2FF}"/><TextBlock>Скругление окна</TextBlock></DockPanel>
 <Slider Name="Radius" Minimum="14" Maximum="56" TickFrequency="2" IsSnapToTickEnabled="True" AutomationProperties.Name="Скругление окна"/>
 <DockPanel Margin="2,13,0,6"><TextBlock Name="FrostText" DockPanel.Dock="Right" Foreground="{DynamicResource HueC3E2FF}"/><TextBlock>Прозрачность панелей</TextBlock></DockPanel>

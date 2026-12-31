@@ -14,26 +14,23 @@ partial class Bridge {
   try{
    if(Running("ChatGPT"))throw new Exception("Полностью закройте ChatGPT перед сменой прокси.");
    if(!File.Exists(cfg.Chat))throw new Exception("Укажите приложение ChatGPT в подключениях.");
-   using(var client=new TcpClient()){client.Connect("127.0.0.1",cfg.HttpPort);}
+   if(!Ready(true))throw new Exception("Проверьте HTTP-порт локального прокси.");
    string proxy="http://127.0.0.1:"+cfg.HttpPort;
    var info=new ProcessStartInfo(cfg.Chat,"--proxy-server="+proxy){UseShellExecute=false};
    foreach(var key in new[]{"HTTP_PROXY","HTTPS_PROXY","ALL_PROXY"})info.EnvironmentVariables[key]=proxy;
    info.EnvironmentVariables["NO_PROXY"]="localhost,127.0.0.1,::1";
    info.EnvironmentVariables["NODE_USE_ENV_PROXY"]="1";
    Process.Start(info);
-  }catch(Exception e){MessageBox.Show(e.Message,"ChatGPT · Happ");}
+  }catch(Exception e){MessageBox.Show(e.Message,"ChatGPT · "+cfg.Name);}
  }
  static void Panel(bool show){
   El<Border>("Apps").Visibility=show?Visibility.Visible:Visibility.Collapsed;
   El<ScrollViewer>("Body").IsEnabled=!show;
-  if(show){Label("Feedback","Используется отдельный профиль. Закройте его окна перед сменой прокси.",dim);Btn("Dismiss").Focus();}
+  if(show){Label("Feedback",cfg.Kind==2?"Выбран только запуск VPN. Для прокси настройте локальные порты.":"Используется отдельный профиль. Закройте его окна перед сменой прокси.",dim);Btn("Dismiss").Focus();}
  }
  static void BrowserAction(bool proxy,bool chat){
   if(!File.Exists(cfg.Browser))throw new Exception("Укажите Chrome или Edge в подключениях.");
-  if(proxy){
-   if(cfg.UseHttp){using(var c=new TcpClient())c.Connect("127.0.0.1",cfg.HttpPort);}
-   else if(!Socks())throw new Exception("SOCKS5 не отвечает. Подключите Happ.");
-  }
+  if(proxy&&!Ready())throw new Exception("Проверьте профиль "+cfg.Name+" и локальный порт "+Protocol+".");
   string endpoint=cfg.UseHttp?"http://127.0.0.1:"+cfg.HttpPort:"socks5://127.0.0.1:"+cfg.SocksPort;
   string dir=Path.Combine(gameDir,proxy?"BrowserProxy":"BrowserDirect");
   string args="--user-data-dir=\""+dir+"\" --no-first-run "+(proxy?"--proxy-server="+endpoint:"--no-proxy-server")+(chat?" https://chatgpt.com/":"");

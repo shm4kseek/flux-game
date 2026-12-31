@@ -68,6 +68,28 @@ partial class Bridge {
   root.Clip=new RectangleGeometry(new Rect(0,0,root.ActualWidth,root.ActualHeight),r,r);
   El<Border>("Outline").CornerRadius=new CornerRadius(r);
  }
+ static void Visible(string id,bool show){
+  El<FrameworkElement>(id).Visibility=show?Visibility.Visible:Visibility.Collapsed;
+ }
+ static int LayoutMask(){
+  int mask=0;
+  for(int i=0;i<6;i++)if(El<CheckBox>("Tile"+i).IsChecked==true)mask|=1<<i;
+  return mask;
+ }
+ static void LayoutTiles(int mask){
+  for(int i=0;i<6;i++)El<CheckBox>("Tile"+i).IsChecked=(mask&(1<<i))!=0;
+  Visible("ZapRow",(mask&1)!=0);Visible("AppsRow",(mask&2)!=0);
+  Visible("Services",(mask&3)!=0);Visible("SeparatorLine",(mask&3)==3);
+  Visible("Latency",(mask&4)!=0);Visible("QuickChat",(mask&8)!=0&&cfg.Kind!=2);
+  Visible("Advice",(mask&16)!=0);Visible("Game",(mask&1)!=0);
+  var list=El<StackPanel>("Dashboard").Children;
+  var ping=El<Border>("Latency");var services=El<Border>("Services");
+  bool first=(mask&32)!=0;
+  if((list.IndexOf(ping)<list.IndexOf(services))!=first){
+   list.Remove(ping);list.Insert(list.IndexOf(services)+(first?0:1),ping);
+  }
+  ping.Margin=first?new Thickness(0,0,0,14):new Thickness(0,14,0,0);
+ }
  static void ApplyLook(){
   var radius=El<Slider>("Radius").Value;var frost=El<Slider>("Frost").Value;
   moving=El<CheckBox>("Motion").IsChecked==true;
@@ -89,7 +111,7 @@ partial class Bridge {
  }
  static void SaveLook(){
 #if !PREVIEW
-  try{Directory.CreateDirectory(gameDir);File.WriteAllText(lookPath,String.Join(",",palette,(int)El<Slider>("Radius").Value,(int)El<Slider>("Frost").Value,moving?1:0,(int)El<Slider>("Blur").Value,(int)El<Slider>("Light").Value,win.Topmost?1:0));}
+  try{Directory.CreateDirectory(gameDir);File.WriteAllText(lookPath,String.Join(",",palette,(int)El<Slider>("Radius").Value,(int)El<Slider>("Frost").Value,moving?1:0,(int)El<Slider>("Blur").Value,(int)El<Slider>("Light").Value,win.Topmost?1:0,LayoutMask()));}
   catch(Exception e){Error(e);}
 #endif
  }
@@ -112,16 +134,17 @@ partial class Bridge {
   }
   try{
    int[] a=File.ReadAllText(lookPath).Split(',').Select(Int32.Parse).ToArray();
-   if(a.Length!=7||a[0]<0||a[0]>=titles.Length)throw new FormatException();
-   SetLook(a[0],a[1],a[2],a[3]==1,a[4],a[5],a[6]==1);
-  }catch{SetLook(0,34,60,true);}
+   if((a.Length!=7&&a.Length!=8)||a[0]<0||a[0]>=titles.Length)throw new FormatException();
+   LayoutTiles(a.Length==8?a[7]:31);SetLook(a[0],a[1],a[2],a[3]==1,a[4],a[5],a[6]==1);
+  }catch{LayoutTiles(31);SetLook(0,34,60,true);}
   El<Grid>("Surface").SizeChanged+=(o,e)=>Shape();
   foreach(string n in new[]{"Radius","Frost","Blur","Light"})El<Slider>(n).ValueChanged+=(o,e)=>{if(!loadingLook)ApplyLook();};
   El<CheckBox>("Pinned").Click+=(o,e)=>ApplyLook();
   El<CheckBox>("Motion").Click+=(o,e)=>ApplyLook();
   Btn("Look").Click+=(o,e)=>{Preferences(false);Appearance(!El<Border>("Settings").IsVisible);};
   Btn("DoneLook").Click+=(o,e)=>Appearance(false);
-  Btn("ResetLook").Click+=(o,e)=>SetLook(0,34,60,true);
+  for(int i=0;i<6;i++)El<CheckBox>("Tile"+i).Click+=(o,e)=>LayoutTiles(LayoutMask());
+  Btn("ResetLook").Click+=(o,e)=>{LayoutTiles(31);SetLook(0,34,60,true);};
   win.Closing+=(o,e)=>{if(El<Border>("Settings").IsVisible)SaveLook();};
   El<StackPanel>("Grip").MouseLeftButtonDown+=(o,e)=>{if(e.ClickCount==1&&e.LeftButton==System.Windows.Input.MouseButtonState.Pressed)win.DragMove();};
  }

@@ -12,10 +12,11 @@ using Microsoft.Win32;
 partial class Bridge {
  static string gameDir {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FluxGameCommunity");}}
  static readonly string settingsFile=Path.Combine(gameDir,"settings.json");
- public class Options {
-  public string Happ="", Profile="", Browser="", Chat="", Fingerprint="";
-  public int SocksPort=10808, HttpPort=10809, Wait=20, Refresh=8, Delay=15, Poll=2, Samples=3, Timeout=750;
-  public bool AutoOpen=false, AutoConnect=false, AutoMode=false, Elevated=true, RequireFilter=true, UseHttp=false, OpenChat=false, LaunchBrowser=false;
+ public class Options : Service {
+  public Service[] Others=new Service[0];
+  public string Profile="", Browser="", Chat="", Fingerprint="";
+  public int Refresh=8, Delay=15, Poll=2, Samples=3, Timeout=750;
+  public bool AutoMode=false, Elevated=true, RequireFilter=true, OpenChat=false, LaunchBrowser=false;
  }
  static Options cfg=new Options();
  static string folder {get{return String.IsNullOrWhiteSpace(cfg.Profile)?"":Path.GetDirectoryName(cfg.Profile)??"";}}
@@ -26,6 +27,7 @@ partial class Bridge {
  static string[] numbers={"SocksPort","HttpPort","Wait","Refresh","Delay","Poll","Samples","Timeout"};
  static int[] low={1,1,2,2,0,1,1,100}, high={65535,65535,120,120,180,30,10,5000};
  static void Validate(Options o){
+  ValidateServices(o);
   for(int i=0;i<numbers.Length;i++){
    int v=(int)typeof(Options).GetField(numbers[i]).GetValue(o);
    if(v<low[i]||v>high[i])throw new Exception(numbers[i]+" — допустимый диапазон "+low[i]+"–"+high[i]);
@@ -51,6 +53,7 @@ partial class Bridge {
   if(!File.Exists(settingsFile))return;
   try{
    var saved=json.Deserialize<Options>(File.ReadAllText(settingsFile));
+   if(saved.Kind==0&&saved.Happ!=""&&!IsHapp(saved.Happ)){saved.Kind=1;saved.Name="Мой VPN";saved.AutoConnect=false;}
    Validate(saved);cfg=saved;
   }catch{MessageBox.Show("Не удалось прочитать настройки. Проверьте раздел «Подключения».","Flux Game");}
  }
@@ -59,21 +62,22 @@ partial class Bridge {
   foreach(string key in flags)El<CheckBox>("Opt"+key).IsChecked=(bool)typeof(Options).GetField(key).GetValue(o);
  }
  static void Preferences(bool show){
-  if(show){Panel(false);GameList(false);Help(false);Appearance(false);Fill(cfg);}
+  if(show){Panel(false);GameList(false);Help(false);Appearance(false);Fill(cfg);BeginProfiles();}
   El<Border>("Prefs").Visibility=show?Visibility.Visible:Visibility.Collapsed;
   El<ScrollViewer>("Body").IsEnabled=!show;
-  if(show)Btn("SavePrefs").Focus();
+  if(show){El<ScrollViewer>("PrefsScroll").ScrollToTop();Btn("SavePrefs").Focus();}
  }
  static void SaveOptions(){
   try{
+   if(connecting||!Btn("DesktopChat").IsEnabled&&cfg.Kind!=2)throw new Exception("Дождитесь окончания подключения.");
    var o=new Options();
    foreach(string key in files)typeof(Options).GetField(key).SetValue(o,El<TextBox>("Opt"+key).Text.Trim().Trim('"'));
-   foreach(string key in numbers){
+   foreach(string key in numbers.Skip(3)){
     int v;if(!int.TryParse(El<TextBox>("Opt"+key).Text,out v))throw new Exception("Введите целое число в поле "+key);
     typeof(Options).GetField(key).SetValue(o,v);
    }
    foreach(string key in flags)typeof(Options).GetField(key).SetValue(o,El<CheckBox>("Opt"+key).IsChecked==true);
-   Validate(o);
+   SaveProfiles(o);Validate(o);
    foreach(string key in files){
     var p=(string)typeof(Options).GetField(key).GetValue(o);
     if(p!=""&&!File.Exists(p))throw new Exception("Файл не найден — "+p);
@@ -85,24 +89,30 @@ partial class Bridge {
    }
    Directory.CreateDirectory(gameDir);
    File.WriteAllText(settingsFile,json.Serialize(o));
-   cfg=o;Preferences(false);Label("Stamp","Настройки сохранены");
+   cfg=o;ApplyService();Preferences(false);Label("Stamp","Настройки сохранены");
   }catch(Exception e){Error(e);}
  }
  static void InitPrefs(){
+  BindProfiles();
   Btn("PrefsButton").Click+=(o,e)=>Preferences(!El<Border>("Prefs").IsVisible);
   Btn("SavePrefs").Click+=async(o,e)=>{SaveOptions();await Update();};
   Btn("CancelPrefs").Click+=(o,e)=>Preferences(false);
   Btn("DetectApps").Click+=(o,e)=>{
    var d=Defaults();foreach(var k in files){
     var val=(string)typeof(Options).GetField(k).GetValue(d);
-    if(val.Length>0)El<TextBox>("Opt"+k).Text=val;
+    if(val.Length>0&&El<TextBox>("Opt"+k).Text.Length==0&&(k!="Happ"||KindBox.SelectedIndex==0))El<TextBox>("Opt"+k).Text=val;
    }
   };
   foreach(string key in files){
    string k=key;
    Btn("Pick"+k).Click+=(o,e)=>{
     var dlg=new OpenFileDialog{CheckFileExists=true,Filter=k=="Profile"?"Zapret (*.bat, *.cmd)|*.bat;*.cmd":"Приложение (*.exe)|*.exe"};
-    if(dlg.ShowDialog(win)==true)El<TextBox>("Opt"+k).Text=dlg.FileName;
+    if(dlg.ShowDialog(win)==true){
+     El<TextBox>("Opt"+k).Text=dlg.FileName;
+     if(k=="Happ"&&KindBox.SelectedIndex==0&&!IsHapp(dlg.FileName)){
+      KindBox.SelectedIndex=1;El<TextBox>("VpnName").Text=Path.GetFileNameWithoutExtension(dlg.FileName);
+     }
+    }
    };
   }
   Btn("Flowseal").Click+=(o,e)=>Process.Start("https://github.com/Flowseal/zapret-discord-youtube");
