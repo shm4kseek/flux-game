@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-15
+    runs-on: ${{ matrix.arch == 'aarch64' && 'macos-latest' || 'macos-15-intel' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
