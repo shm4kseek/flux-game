@@ -17,9 +17,9 @@ partial class Bridge {
   try{
    if(enter){
     var errors=new System.Collections.Generic.List<string>();
-    try{if(File.Exists(Path.Combine(gameDir,"start-zapret.flag")))StartZapret();}catch(Exception e){errors.Add(e.Message);}
-    if(cfg.Kind!=2&&cfg.OpenChat&&!Running("ChatGPT"))await QuickChat();
-    try{if(cfg.Kind!=2&&cfg.LaunchBrowser)BrowserAction(true,false);}catch(Exception e){errors.Add(e.Message);}
+    try{if(activeRule!=null?activeRule.Zap:File.Exists(Path.Combine(gameDir,"start-zapret.flag")))StartZapret();}catch(Exception e){errors.Add(e.Message);}
+    if(cfg.Kind!=2&&(activeRule!=null?activeRule.Chat:cfg.OpenChat)&&!Running("ChatGPT"))await QuickChat();
+    try{if(cfg.Kind!=2&&(activeRule!=null?activeRule.Browser:cfg.LaunchBrowser))BrowserAction(true,false);}catch(Exception e){errors.Add(e.Message);}
     note=String.Join(" · ",errors);
    }
    RestartPing();

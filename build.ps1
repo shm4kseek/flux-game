@@ -2,7 +2,7 @@ $ErrorActionPreference="Stop"
 Push-Location $PSScriptRoot
 try {
 $fw="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
-$refs=@("/r:$fw\WPF\PresentationFramework.dll","/r:$fw\WPF\PresentationCore.dll","/r:$fw\WPF\WindowsBase.dll","/r:System.Xaml.dll","/r:System.Web.Extensions.dll","/r:Microsoft.CSharp.dll")
+$refs=@("/r:$fw\WPF\PresentationFramework.dll","/r:$fw\WPF\PresentationCore.dll","/r:$fw\WPF\WindowsBase.dll","/r:System.Xaml.dll","/r:System.Web.Extensions.dll","/r:Microsoft.CSharp.dll","/r:System.Drawing.dll","/r:System.Windows.Forms.dll")
 New-Item -ItemType Directory -Force bin | Out-Null
 $writer=New-Object System.Resources.ResourceWriter("$PWD\bin\fonts.resources")
 try {

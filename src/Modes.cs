@@ -24,13 +24,18 @@ partial class Bridge {
    var now=DateTime.UtcNow;
    bool want=watch.Want(game,now);
    string line=watch.mode=="Normal"?"Обычный режим · маршруты без изменений":watch.mode=="Play"?"Игровой режим":game.Length>0?"Игра · "+game:want?"Ожидание выхода · "+Math.Ceiling((watch.until-now).TotalSeconds)+" с":"Авто · жду запуска игры";
-   if(want!=inGame)await ChangeMode(want);
+   string next=want&&watch.mode=="Auto"?(game.Length==0?ruleGame:game.Split(',')[0]):"";
+   if(want!=inGame||ruleGame!=next){
+    ruleGame=next;rules.TryGetValue(next,out activeRule);
+    PingInterval();await ChangeMode(want);RefreshWidget();
+   }
    if(watch.mode=="Normal")line="Обычный режим";
    Label("ModeInfo",line+(note.Length>0?"   ·   "+note:inGame?"   ·   Профиль активен":watch.mode=="Normal"?"   ·   Маршруты без изменений":""),note.Length>0?amber:dim);
   }catch(Exception e){Label("ModeInfo",e.Message,amber);}
   finally{scanning=false;}
  }
  static void InitModes(){
+  InitRules();
   if(File.Exists(gameFile))try{games=new HashSet<string>(File.ReadAllLines(gameFile),StringComparer.OrdinalIgnoreCase);}catch{}
   Btn("EditGames").Click+=(o,e)=>GameList(true);
   Btn("SaveGames").Click+=(o,e)=>SaveGames();

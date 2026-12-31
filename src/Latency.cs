@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Threading.Tasks;
@@ -18,8 +19,16 @@ partial class Bridge {
  static bool Automatic {get{return El<CheckBox>("AutoPing").IsChecked==true;}}
  static bool CanRepeat {get{return Automatic&&El<Border>("Latency").Visibility==Visibility.Visible&&(Target!=3||customConfirmed);}}
  static void PingInterval(){
-  pingTimer.Interval=TimeSpan.FromSeconds(cfg.PingEvery);
-  El<CheckBox>("AutoPing").Content="Каждые "+cfg.PingEvery+" с";
+  int rate=activeRule!=null?activeRule.Seconds:ui.TickRate;
+  pingTimer.Interval=TimeSpan.FromSeconds(rate);
+  El<CheckBox>("AutoPing").Content=Automatic?"Авто · "+rate+" с":"Авто выкл.";
+  El<CheckBox>("MonitorAuto").IsChecked=Automatic;
+  Label("AutoNote",!Automatic?"Только кнопка «Измерить». Автозамер выключен и для игр.":!CanRepeat?"Автозамер на паузе. Покажите карточку пинга и проверьте адрес.":"Следующий замер через "+rate+" с после предыдущего.");
+ }
+ static void SetAutomatic(bool enable){
+  El<CheckBox>("AutoPing").IsChecked=enable;
+  PingInterval();StorePing();RestartPing();
+  if(!enable){history.Clear();DrawHistory();baseline=null;}
  }
  static void StorePing(){
 #if !PREVIEW
@@ -52,7 +61,7 @@ partial class Bridge {
   PingInterval();
   pingTimer.Tick+=(o,e)=>{if(CanRepeat&&!measuring)RunPing();};
   box.SelectionChanged+=(o,e)=>{
-   customConfirmed=false;baseline=null;
+   history.Clear();DrawHistory();customConfirmed=false;baseline=null;
    Visible("CustomPing",Target==3);
    StorePing();RestartPing();
    if(Target==3)input.Focus();
@@ -60,7 +69,8 @@ partial class Bridge {
   input.TextChanged+=(o,e)=>{customConfirmed=false;RestartPing();};
   input.KeyDown+=(o,e)=>{if(e.Key==System.Windows.Input.Key.Enter){ManualPing();e.Handled=true;}};
   Btn("Test").Click+=(o,e)=>ManualPing();
-  auto.Click+=(o,e)=>{StorePing();RestartPing();};
+  auto.Click+=(o,e)=>SetAutomatic(auto.IsChecked==true);
+  El<CheckBox>("MonitorAuto").Click+=(o,e)=>SetAutomatic(El<CheckBox>("MonitorAuto").IsChecked==true);
   El<Border>("Latency").IsVisibleChanged+=(o,e)=>{if(started)RestartPing();};
   win.Closed+=(o,e)=>{started=false;revision++;pending=false;pingTimer.Stop();};
  }
@@ -70,7 +80,7 @@ partial class Bridge {
 #endif
  }
  static void RestartPing(){
-  pingTimer.Stop();revision++;pending=false;
+  pingTimer.Stop();revision++;pending=false;PingInterval();
   if(!started)return;
   Label("PingValue","— мс",dim);
   if(CanRepeat)RunPing();
@@ -79,7 +89,7 @@ partial class Bridge {
  static void ManualPing(){
   if(Target==3){
    if(!ValidHost(El<TextBox>("Ip").Text.Trim())){Label("Result","Проверьте IPv4 или выберите «Интернет · автовыбор».",amber);return;}
-   customConfirmed=true;StorePing();
+   customConfirmed=true;PingInterval();StorePing();
   }
   RunPing();
  }
@@ -96,8 +106,9 @@ partial class Bridge {
     Label("Result",name+"  ·  Измеряю…",dim);
     long? value=await Probe(ip,token);
     if(token!=revision)return;
-    if(!value.HasValue)continue;
+    if(!value.HasValue){if(ip==targets.Last())Record(ip,name,sentCount,new long[0],DateTime.UtcNow);continue;}
     if(Via(ip)!=via){Label("Result","Маршрут изменился. Повторите замер.",amber);Label("PingValue","— мс",dim);return;}
+    Record(ip,name,sentCount,received.ToArray(),DateTime.UtcNow);
     ShowPing(ip,name,via,value.Value,DateTime.Now.ToString("HH:mm:ss"));
     return;
    }
@@ -113,10 +124,11 @@ partial class Bridge {
  static void ShowPing(string host,string name,string via,long value,string time){
   if(!inGame){baseline=value;baselineHost=host;}
   string diff=inGame&&baseline.HasValue&&baselineHost==host?"  ·  до игры "+baseline+" мс":"";
-  Label("PingValue",value+" мс",green);
+  Label("PingValue",value+" мс",ui.Accent);
   Label("Result",name+"  ·  "+via+"  ·  "+time+diff,dim);
  }
  static async Task<long?> Probe(string ip,int token){
+  received.Clear();sentCount=0;
 #if PREVIEW
   if(ip=="1.1.1.1")return null;
   if(ip=="8.8.8.8")return 38;
@@ -126,8 +138,8 @@ partial class Bridge {
   using(var ping=new Ping()){
    for(int i=0;i<count&&revision==token;i++){
     try{
-     var r=await ping.SendPingAsync(IPAddress.Parse(ip),timeout);
-     if(r.Status==IPStatus.Success){replies++;sum+=r.RoundtripTime;}
+     sentCount++;var r=await ping.SendPingAsync(IPAddress.Parse(ip),timeout);
+     if(r.Status==IPStatus.Success){replies++;received.Add(r.RoundtripTime);sum+=r.RoundtripTime;}
     }catch(PingException){break;}
    }
   }
@@ -143,9 +155,12 @@ partial class Bridge {
   El<ComboBox>("PingTarget").SelectedIndex=0;
   await MeasureOnce();
   if(!El<TextBlock>("Result").Text.StartsWith("Google")||El<TextBlock>("PingValue").Text!="38 мс")throw new Exception("fallback");
-  El<CheckBox>("AutoPing").IsChecked=false;
-  if(CanRepeat)throw new Exception("pause");
-  El<CheckBox>("AutoPing").IsChecked=true;
+  started=true;SetAutomatic(false);int checkpoint=revision;
+  activeRule=new Rule{Seconds=8};RestartPing();activeRule=null;
+  if(CanRepeat||pingTimer.IsEnabled||measuring||pending||revision==checkpoint||El<CheckBox>("MonitorAuto").IsChecked!=false)throw new Exception("pause in game");
+  await MeasureOnce();
+  if(pingTimer.IsEnabled||El<TextBlock>("PingValue").Text!="38 мс")throw new Exception("manual only");
+  started=false;SetAutomatic(true);
   ShowPing("1.1.1.1","Cloudflare","Wi-Fi",24,"18:42:05");
   Console.WriteLine("OK: ping defaults, manual address, pause, simulated fallback and loopback");
  }

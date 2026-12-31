@@ -17,21 +17,22 @@ partial class Bridge {
   foreach(var p in Process.GetProcesses())using(p){
    try{if(games.Contains(p.ProcessName)&&p.SessionId==session)found.Add(p.ProcessName);}catch{}
   }
-  return String.Join(", ",found.Distinct(StringComparer.OrdinalIgnoreCase).Take(3));
+  return String.Join(", ",found.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).Take(3));
  }
  static void GameList(bool show){
   El<Border>("Library").Visibility=show?Visibility.Visible:Visibility.Collapsed;
   El<ScrollViewer>("Body").IsEnabled=!show;
   if(show){El<System.Windows.Controls.CheckBox>("AutoZap").IsChecked=File.Exists(Path.Combine(gameDir,"start-zapret.flag"));
    El<TextBox>("Names").Text=String.Join(Environment.NewLine,games.OrderBy(x=>x));
-   El<TextBox>("Names").Focus();
-  }
+   BeginRules();El<TextBox>("Names").Focus();
+  }else working=null;
  }
+ static string[] GameNames(){   return El<TextBox>("Names").Text.Split(new[]{'\r','\n',',',';'},StringSplitOptions.RemoveEmptyEntries).Select(n=>n.Trim()).Where(n=>n.Length>0).Select(n=>n.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)?n.Substring(0,n.Length-4):n).ToArray();}
  static void SaveGames(){
   try{
-   var list=El<TextBox>("Names").Text.Split(new[]{'\r','\n',',',';'},StringSplitOptions.RemoveEmptyEntries).Select(n=>n.Trim()).Where(n=>n.Length>0).Select(n=>n.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)?n.Substring(0,n.Length-4):n).ToArray();
+   var list=GameNames();
    if(list.Any(n=>n.Length==0||n.IndexOfAny(Path.GetInvalidFileNameChars())>=0)||list.Length==0) throw new Exception("Укажите хотя бы одно имя процесса без пути.");
-   Directory.CreateDirectory(gameDir);File.WriteAllLines(gameFile,list);var flag=Path.Combine(gameDir,"start-zapret.flag");if(El<System.Windows.Controls.CheckBox>("AutoZap").IsChecked==true)File.WriteAllText(flag,"1");else if(File.Exists(flag))File.Delete(flag);
+   Directory.CreateDirectory(gameDir);SaveRules(list);File.WriteAllLines(gameFile,list);var flag=Path.Combine(gameDir,"start-zapret.flag");if(El<System.Windows.Controls.CheckBox>("AutoZap").IsChecked==true)File.WriteAllText(flag,"1");else if(File.Exists(flag))File.Delete(flag);
    games=new HashSet<string>(list,StringComparer.OrdinalIgnoreCase);GameList(false);
   }catch(Exception e){Error(e);}
  }
@@ -40,7 +41,7 @@ partial class Bridge {
   public DateTime until=DateTime.MinValue;
   public bool Want(string game,DateTime now){
    if(mode!="Auto"){until=DateTime.MinValue;return mode=="Play";}
-   if(game.Length>0)until=now.AddSeconds(cfg.Delay);
+   if(game.Length>0){until=now.AddSeconds(cfg.Delay);return true;}
    return now<until;
   }
  }

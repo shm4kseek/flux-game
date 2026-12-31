@@ -52,6 +52,24 @@ partial class Bridge {
   if(Ready()||Btn("Pin").IsEnabled)throw new Exception("client only");
   LayoutTiles(36);if(LayoutMask()!=36||El<System.Windows.Controls.Border>("Services").Visibility!=System.Windows.Visibility.Collapsed)throw new Exception("layout");
   cfg=previous;LayoutTiles(31);ApplyService();
+  GameList(true);
+  El<System.Windows.Controls.TextBox>("Names").Text="Alpha.exe\r\nBeta";
+  ListRules();
+  El<System.Windows.Controls.CheckBox>("Override").IsChecked=true;
+  El<System.Windows.Controls.CheckBox>("Rule3").IsChecked=true;
+  El<System.Windows.Controls.Slider>("RuleRate").Value=9;
+  RulesBox.SelectedIndex=1;RulesBox.SelectedIndex=0;
+  if(working.Count!=1||working["Alpha"].Seconds!=9||!working["Alpha"].Widget)throw new Exception("per-game settings");
+  GameList(false);
+  var share=new StylePack();CapturePack();CopyPack(ui,share);
+  string exported=json.Serialize(share);
+  if(exported.Contains("Wallpaper")||exported.Contains("Tray")||exported.Contains("Updates")||exported.Contains("Profile"))throw new Exception("export scope");
+  var roundtrip=json.Deserialize<StylePack>(exported);ValidatePack(roundtrip);
+  roundtrip.TickRate=-1;bool rejectedPack=false;try{ValidatePack(roundtrip);}catch{rejectedPack=true;}
+  if(!rejectedPack)throw new Exception("invalid settings");
+  Record("test","test",4,new long[]{20,24,20},DateTime.UtcNow);
+  if(health!="Есть потери"||!El<System.Windows.Controls.TextBlock>("Jitter").Text.Contains("4 мс"))throw new Exception("jitter and loss");
+  Console.WriteLine("OK: per-game rules, export scope, import validation, jitter and loss");
   Console.WriteLine("OK: VPN profiles, HTTP, launch only, dashboard");
   Console.WriteLine("OK: modes, settings, validation, panels, themes");
  }

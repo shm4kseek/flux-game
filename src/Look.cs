@@ -11,9 +11,9 @@ partial class Bridge {
  static int palette;
  static readonly List<ImageBrush> textures=new List<ImageBrush>();
  static readonly List<Border> frosts=new List<Border>(),lights=new List<Border>();
- static readonly string[] hues={"#65C5FF","#B095FF","#4EDDC7","#FF96B4","#111113"};
- static readonly string[] titles={"Океан","Ирис","Мята","Роза","Оникс"};
- static readonly BitmapSource[,] cache=new BitmapSource[5,1];
+ static readonly string[] hues={"#65C5FF","#B095FF","#4EDDC7","#FF96B4","#111113","#929CA8","#EBF7FF","#182F62"};
+ static readonly string[] titles={"Океан","Ирис","Мята","Роза","Обсидиан","Титан","Иней","Полночь"};
+ static readonly BitmapSource[,] cache=new BitmapSource[8,1];
  static readonly string lookPath=Path.Combine(gameDir,"glass.ini");
  static BitmapSource Tint(BitmapSource original,int id){
   var src=new FormatConvertedBitmap(original,PixelFormats.Bgra32,null,0);
@@ -25,6 +25,12 @@ partial class Bridge {
     int l=(b+g*2+r)/4;
     byte v=(byte)(l*l*185/65025);
     pixels[i]=pixels[i+1]=pixels[i+2]=v;
+   }
+   if(id>=5){
+    double t=(r+g+b)/765.0;
+    if(id==5){pixels[i]=(byte)(42+t*169);pixels[i+1]=(byte)(38+t*165);pixels[i+2]=(byte)(33+t*164);}
+    if(id==6){pixels[i]=(byte)(125+130*t);pixels[i+1]=(byte)(103+147*t);pixels[i+2]=(byte)(87+156*t);}
+    if(id==7){pixels[i]=(byte)(40+118*t);pixels[i+1]=(byte)(12+72*t);pixels[i+2]=(byte)(6+40*t);}
    }
    if(id==1){pixels[i+2]=(byte)((b*47+r*53)/100);pixels[i+1]=(byte)((g*4+r)/5);}
    if(id==2){pixels[i]=(byte)((b*63+g*37)/100);pixels[i+1]=(byte)((b*74+g*26)/100);}
@@ -61,7 +67,7 @@ partial class Bridge {
    b.BorderBrush=Ink(n==id?(id==4?"#FFFFFF":hues[n]):"#33FFFFFF");
    b.FontWeight=n==id?FontWeights.Bold:FontWeights.Normal;
   }
-  ApplyLook();
+  ApplyLook();if(studioReady)TouchStudio();
  }
  static void Shape(){
   var root=El<Grid>("Surface");double r=El<Slider>("Radius").Value;
@@ -94,6 +100,7 @@ partial class Bridge {
   if((list.IndexOf(ping)<list.IndexOf(services))!=first){
    list.Remove(ping);list.Insert(list.IndexOf(services)+(first?0:1),ping);
   }
+  if(studioReady&&ui.Compact){Visible("Services",false);Visible("Advice",false);}
   ping.Margin=first?new Thickness(0,0,0,14):new Thickness(0,14,0,0);
  }
  static void ApplyLook(){
@@ -106,7 +113,7 @@ partial class Bridge {
   foreach(var panel in frosts)((System.Windows.Media.Effects.BlurEffect)panel.Effect).Radius=blur;
   Label("BlurText",blur+" px"); Label("LightText",light+" %");
   Shape();Label("RadiusText",radius+" px");Label("FrostText",frost+" %");
-  var bg=Ink(new[]{"#071733","#1E1034","#05232B","#310F25","#030304"}[palette]);bg.Opacity=.96-.007*frost;
+  var bg=Ink(new[]{"#071733","#1E1034","#05232B","#310F25","#030304","#13171F","#293B50","#070D21"}[palette]);bg.Opacity=.96-.007*frost;
   foreach(var frame in new[]{"Services","Latency"})El<Border>(frame).Background=bg;
   foreach(var f in frosts)f.Opacity=palette==4?.12+.004*frost:.12+.006*frost;
  }
@@ -117,6 +124,7 @@ partial class Bridge {
  }
  static void SaveLook(){
 #if !PREVIEW
+  PersistStudio();
   try{Directory.CreateDirectory(gameDir);File.WriteAllText(lookPath,String.Join(",",palette,(int)El<Slider>("Radius").Value,(int)El<Slider>("Frost").Value,moving?1:0,(int)El<Slider>("Blur").Value,(int)El<Slider>("Light").Value,win.Topmost?1:0,LayoutMask(),El<CheckBox>("WideType").IsChecked==true?1:0));}
   catch(Exception e){Error(e);}
 #endif
@@ -150,7 +158,7 @@ partial class Bridge {
    int[] a=File.ReadAllText(lookPath).Split(',').Select(Int32.Parse).ToArray();
    if((a.Length<7||a.Length>9)||a[0]<0||a[0]>=titles.Length)throw new FormatException();
    Typography(a.Length<9||a[8]==1);LayoutTiles(a.Length>=8?a[7]:31);SetLook(a[0],a[1],a[2],a[3]==1,a[4],a[5],a[6]==1);
-  }catch{LayoutTiles(31);SetLook(0,34,60,true);}
+  }catch{LayoutTiles(31);SetLook(4,34,60,true);}
   El<Grid>("Surface").SizeChanged+=(o,e)=>Shape();
   foreach(string n in new[]{"Radius","Frost","Blur","Light"})El<Slider>(n).ValueChanged+=(o,e)=>{if(!loadingLook)ApplyLook();};
   El<CheckBox>("Pinned").Click+=(o,e)=>ApplyLook();
@@ -158,7 +166,7 @@ partial class Bridge {
   Btn("Look").Click+=(o,e)=>{Preferences(false);Appearance(!El<Border>("Settings").IsVisible);};
   Btn("DoneLook").Click+=(o,e)=>Appearance(false);
   for(int i=0;i<6;i++)El<CheckBox>("Tile"+i).Click+=(o,e)=>LayoutTiles(LayoutMask());
-  Btn("ResetLook").Click+=(o,e)=>{Typography(true);LayoutTiles(31);SetLook(0,34,60,true);};
+  Btn("ResetLook").Click+=(o,e)=>{paper=null;ui.Wallpaper="";ApplyPack(new StylePack{TickRate=ui.TickRate,Chart=ui.Chart,Stats=ui.Stats,WidgetOpacity=ui.WidgetOpacity,WidgetSize=ui.WidgetSize});};
   win.Closing+=(o,e)=>{if(El<Border>("Settings").IsVisible)SaveLook();};
   El<StackPanel>("Grip").MouseLeftButtonDown+=(o,e)=>{if(e.ClickCount==1&&e.LeftButton==System.Windows.Input.MouseButtonState.Pressed)win.DragMove();};
  }
