@@ -39,34 +39,35 @@ partial class Bridge {
   finally{connecting=false;SetConnect(ok&&(!chat||cfg.UseHttp));if(chat&&!cfg.UseHttp)RefreshService();}
  }
  static async void RefreshService(){await Update();}
+ static bool chatBusy;
  static async Task QuickChat(){
-  if(cfg.Kind==2||!Btn("QuickChat").IsEnabled)return;
+  if(cfg.Kind==2||chatBusy)return;
   const bool chat=true;
-  Btn("QuickChat").IsEnabled=Btn("DesktopChat").IsEnabled=false;
+  chatBusy=true;Btn("QuickChat").IsEnabled=false;
   try{
    if(Running("ChatGPT")){
     foreach(var p in Process.GetProcessesByName("ChatGPT"))using(p){
      if(p.MainWindowHandle==IntPtr.Zero)continue;
      ShowWindow(p.MainWindowHandle,9);SetForegroundWindow(p.MainWindowHandle);
-     Label("Socks","ChatGPT уже открыт · маршрут не менялся",dim);
+     Label("ChatStatus","ChatGPT уже открыт · маршрут не менялся",dim);
      return;
     }
     ChatLaunch(false);return;
    }
-   Label("QuickLabel","Проверяю HTTP…");
+   Label("QuickChatText","Проверяю HTTP…");
    if(!await Task.Run(()=>Ready(chat))){
-    Label("QuickLabel","Жду прокси…");
+    Label("QuickChatText","Жду прокси…");
     if(!connecting)await ConnectHapp(true);
     else for(int i=0;i<cfg.Wait*4+10&&connecting;i++)await Task.Delay(250);
     if(!await Task.Run(()=>Ready(chat)))return;
    }
    ChatLaunch(false);
   }catch(Exception e){Error(e);}
-  finally{Label("QuickLabel","ChatGPT через прокси");Btn("QuickChat").IsEnabled=Btn("DesktopChat").IsEnabled=true;}
+  finally{chatBusy=false;SetButtons();}
  }
  static void InitHapp(){
   ApplyService();
-  Btn("QuickChat").Click+=async(o,e)=>await QuickChat();
+
   Btn("OpenHapp").Click+=(o,e)=>{try{SendHapp("happ://open");}catch(Exception ex){Error(ex);}};
   Btn("ConnectHapp").Click+=async(o,e)=>{await ConnectHapp();await Update();};
   Btn("ConnectHapp").IsEnabled=false;

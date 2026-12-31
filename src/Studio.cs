@@ -95,11 +95,11 @@ partial class Bridge {
   Visible("Trend",ui.Chart&&!ui.Compact);Visible("Metrics",ui.Stats);
   Visible("Shortcuts",!ui.Compact);
   Visible("Advice",!ui.Compact&&(LayoutMask()&16)!=0);
-  Visible("Services",!ui.Compact&&(LayoutMask()&3)!=0);
-  El<Grid>("Hero").MinHeight=ui.Compact?82:149;
+  Visible("Services",!ui.Compact&&(LayoutMask()&11)!=0);
+  El<Grid>("Hero").MinHeight=ui.Compact?82:142;
   win.MinHeight=360;
   bool full=!ui.Compact||new[]{"Settings","Help","Apps","Library","Prefs"}.Any(n=>El<Border>(n).Visibility==Visibility.Visible);
-  win.Height=Math.Min(SystemParameters.WorkArea.Height,full?790:472);
+  win.Height=Math.Min(SystemParameters.WorkArea.Height,full?820:472);
   if(win.IsLoaded&&win.WindowState==WindowState.Normal&&win.Top+win.Height>SystemParameters.WorkArea.Bottom)
    win.Top=Math.Max(SystemParameters.WorkArea.Top,SystemParameters.WorkArea.Bottom-win.Height);
   if(studioReady){PingInterval();DrawHistory();RefreshWidget();SetTray();}
@@ -182,7 +182,7 @@ partial class Bridge {
    var card=El<Border>(n);
    Point start=new Point();bool tracking=false;
    card.PreviewMouseLeftButtonDown+=(a,b)=>{
-    start=b.GetPosition(win);tracking=ui.Drag&&b.GetPosition(card).Y<35&&b.GetPosition(card).X<card.ActualWidth-220;
+    start=b.GetPosition(win);tracking=ui.Drag&&b.GetPosition(card).Y<35&&b.GetPosition(card).X<card.ActualWidth-265;
    };
    card.PreviewMouseMove+=(a,b)=>{
     if(!tracking||b.LeftButton!=System.Windows.Input.MouseButtonState.Pressed||Math.Abs(b.GetPosition(win).Y-start.Y)<12)return;

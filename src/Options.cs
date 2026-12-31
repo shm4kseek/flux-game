@@ -13,6 +13,8 @@ partial class Bridge {
  static string gameDir {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FluxGameCommunity");}}
  static readonly string settingsFile=Path.Combine(gameDir,"settings.json");
  public class Options : Service {
+  public string BrowserButton="Открыть",ChatButton="Открыть";
+  public int BrowserActionId=0,ChatActionId=0;
   public Service[] Others=new Service[0];
   public string Profile="", Browser="", Chat="", Fingerprint="";
   public int PingEvery=15;
@@ -29,6 +31,7 @@ partial class Bridge {
  static int[] low={1,1,2,2,0,1,1,100,5}, high={65535,65535,120,120,180,30,10,5000,300};
  static void Validate(Options o){
   ValidateServices(o);
+  if(o.BrowserActionId<0||o.BrowserActionId>1||o.ChatActionId<0||o.ChatActionId>2)throw new Exception("Проверьте действия кнопок.");
   for(int i=0;i<numbers.Length;i++){
    int v=(int)typeof(Options).GetField(numbers[i]).GetValue(o);
    if(v<low[i]||v>high[i])throw new Exception(numbers[i]+" — допустимый диапазон "+low[i]+"–"+high[i]);
@@ -70,8 +73,8 @@ partial class Bridge {
  }
  static void SaveOptions(){
   try{
-   if(connecting||!Btn("DesktopChat").IsEnabled&&cfg.Kind!=2)throw new Exception("Дождитесь окончания подключения.");
-   var o=new Options();
+   if(connecting||chatBusy)throw new Exception("Дождитесь окончания подключения.");
+   var o=json.Deserialize<Options>(json.Serialize(cfg));o.Fingerprint="";
    foreach(string key in files)typeof(Options).GetField(key).SetValue(o,El<TextBox>("Opt"+key).Text.Trim().Trim('"'));
    foreach(string key in numbers.Skip(3)){
     int v;if(!int.TryParse(El<TextBox>("Opt"+key).Text,out v))throw new Exception("Введите целое число в поле "+key);

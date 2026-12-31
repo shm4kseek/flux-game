@@ -24,7 +24,7 @@ partial class Bridge {
    menu.Items.Add("Измерить пинг",null,(a,b)=>{if(Target!=3||customConfirmed)ManualPing();else RestoreMain();});
    menu.Items.Add("Показать или скрыть виджет",null,(a,b)=>{ui.Widget=!ui.Widget;FillStudio();PersistStudio();});
    menu.Items.Add("Выход",null,(a,b)=>win.Close());
-   trayIcon=new Forms.NotifyIcon{Text="Flux Game 1.0.1",Icon=System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location),ContextMenuStrip=menu,Visible=true};
+   trayIcon=new Forms.NotifyIcon{Text="Flux Game 1.1.0",Icon=System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location),ContextMenuStrip=menu,Visible=true};
    trayIcon.DoubleClick+=(a,b)=>RestoreMain();
   }
 #endif
@@ -54,14 +54,14 @@ partial class Bridge {
   Btn("CheckRelease").IsEnabled=false;Label("ReleaseInfo","Проверяю GitHub…");
   try{
    var request=(HttpWebRequest)WebRequest.Create("https://api.github.com/repos/maximcheremkhin-beep/flux-game/releases/latest");
-   request.UserAgent="FluxGameCommunity/1.0.1";request.AllowAutoRedirect=false;
+   request.UserAgent="FluxGameCommunity/1.1.0";request.AllowAutoRedirect=false;
    using(var stop=new System.Threading.CancellationTokenSource(10000))
    using(stop.Token.Register(request.Abort))
    using(var response=await request.GetResponseAsync())
    using(var reader=new StreamReader(response.GetResponseStream())){
     var data=json.Deserialize<System.Collections.Generic.Dictionary<string,object>>(await reader.ReadToEndAsync());
     var v=new Version(data["tag_name"].ToString().TrimStart('v'));
-    bool newer=v>new Version(1,0,1);
+    bool newer=v>new Version(1,1,0);
     Label("ReleaseInfo",newer?"Доступна версия "+v+". Откройте релизы для загрузки.":"Установлена актуальная версия.");
     if(newer){Btn("Look").Content="Настройки •";Btn("Look").ToolTip="Доступно обновление "+v+" · Программа";}
    }

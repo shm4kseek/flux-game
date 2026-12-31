@@ -91,8 +91,8 @@ partial class Bridge {
  static void LayoutTiles(int mask){
   for(int i=0;i<6;i++)El<CheckBox>("Tile"+i).IsChecked=(mask&(1<<i))!=0;
   Visible("ZapRow",(mask&1)!=0);Visible("AppsRow",(mask&2)!=0);
-  Visible("Services",(mask&3)!=0);Visible("SeparatorLine",(mask&3)==3);
-  Visible("Latency",(mask&4)!=0);Visible("QuickChat",(mask&8)!=0&&cfg.Kind!=2);
+  Visible("Services",(mask&11)!=0);Visible("SeparatorLine",(mask&3)==3);
+  Visible("Latency",(mask&4)!=0);Visible("ChatRow",(mask&8)!=0);Visible("ChatSeparator",(mask&8)!=0&&(mask&3)!=0);
   Visible("Advice",(mask&16)!=0);Visible("Game",(mask&1)!=0);
   var list=El<StackPanel>("Dashboard").Children;
   var ping=El<Border>("Latency");var services=El<Border>("Services");

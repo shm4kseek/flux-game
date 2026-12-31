@@ -43,7 +43,7 @@ partial class Bridge {
  }
  class Snapshot{
   public string route;
-  public bool tun,proxy,off,ready,active,valid,ok;
+  public bool http,tun,proxy,off,ready,active,valid,ok;
   public Snapshot(){
    var net=NetworkInterface.GetAllNetworkInterfaces();
    tun=net.Any(n=>n.OperationalStatus==OperationalStatus.Up && (n.Name+" "+n.Description).ToLowerInvariant().Contains("happ"));
@@ -53,7 +53,7 @@ partial class Bridge {
    route=Via("1.1.1.1");
    off=FilterOff();
    active=Active();valid=Verified();ok=Directory.Exists(folder);
-   ready=Ready();
+   ready=Ready();http=cfg.Kind!=2&&(cfg.UseHttp?ready:HttpReady());
   }
  }
  const string amber="#FFD097",green="#86E9CF",dim="#B8C2D3";
@@ -78,7 +78,7 @@ partial class Bridge {
    Btn("StartZap").IsEnabled=s.valid&&!s.active&&(s.off||!cfg.RequireFilter);
    Btn("StopZap").IsEnabled=(s.active)&&s.ok;
    if(!connecting)SetConnect(s.ready);
-   Label("Socks",cfg.Name+" · "+(cfg.Kind==2?"только запуск":s.ready?(cfg.UseHttp?"HTTP-порт открыт":"SOCKS5 доступен"):Protocol+" недоступен"),cfg.Kind==2?dim:s.ready?green:amber);
+   ButtonStatus(s.ready,s.http);
    Label("Stamp","Обновлено в "+DateTime.Now.ToString("HH:mm:ss")+"");
   }catch(Exception e){
 #if PREVIEW
@@ -173,10 +173,10 @@ partial class Bridge {
 #if PREVIEW
 
    if(!Btn("ConnectHapp").IsEnabled && Btn("ConnectHapp").Content.ToString().StartsWith("Проверяю"))throw new Exception("Startup failed"); Help(true);Help(false);
-   Label("Route","Wi-Fi"); Label("Summary","Физический адаптер"); Label("Advice","Пинг до контрольного узла может отличаться от задержки в игре."); Label("Zap","Выберите профиль Zapret");Label("Socks","Happ · проверка локального прокси");Label("Stamp","Flux Game Community");
+   Label("Route","Wi-Fi"); Label("Summary","Физический адаптер"); Label("Advice","Пинг до контрольного узла может отличаться от задержки в игре."); Label("Zap","Выберите профиль Zapret");ButtonStatus(true,true);Label("Stamp","Flux Game Community");
    await TestPing();win.UpdateLayout();
    if(ConnectLabel(false,false)!="Подключить Happ"||ConnectLabel(true,false)!="SOCKS5 активен")throw new Exception();
-   Colorize(4);TestOptions();DemoTrend();SetConnect(false);Label("Game","");Btn("StopZap").Visibility=Visibility.Collapsed;Btn("StartZap").Visibility=Visibility.Visible;Btn("StartZap").IsEnabled=false;El<System.Windows.Shapes.Ellipse>("Signal").Fill=Ink(green);Label("ModeInfo","Обычный режим");if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="off"){SetAutomatic(false);Appearance(true);Tab("Monitor");}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="compact"){ui.Compact=true;FillStudio();}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="system"){Appearance(true);Tab("System");}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="monitor"){Appearance(true);Tab("Monitor");}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="yes"){Preferences(true);ListBoxVpn.IsDropDownOpen=true;win.UpdateLayout();ListBoxVpn.IsDropDownOpen=false;}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="layout")Appearance(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="help")Help(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="apps")Panel(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="games"){GameList(true);El<TextBox>("Names").Text="cs2\r\nDota2\r\nRustClient\r\nFortniteClient-Win64-Shipping";ListRules();RulesBox.SelectedIndex=2;El<CheckBox>("Override").IsChecked=true;El<StackPanel>("RuleBody").IsEnabled=true;El<CheckBox>("Rule3").IsChecked=true;}await Task.Delay(200);win.UpdateLayout();var img=new RenderTargetBitmap((int)win.ActualWidth,(int)win.ActualHeight,96,96,PixelFormats.Pbgra32);
+   Colorize(4);TestOptions();DemoTrend();SetConnect(false);Label("Game","");Btn("StopZap").Visibility=Visibility.Collapsed;Btn("StartZap").Visibility=Visibility.Visible;Btn("StartZap").IsEnabled=false;El<System.Windows.Shapes.Ellipse>("Signal").Fill=Ink(green);Label("ModeInfo","Обычный режим");if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="off"){SetAutomatic(false);Appearance(true);Tab("Monitor");}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="compact"){ui.Compact=true;FillStudio();}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="system"){Appearance(true);Tab("System");}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="monitor"){Appearance(true);Tab("Monitor");}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="yes"){Preferences(true);ListBoxVpn.IsDropDownOpen=true;win.UpdateLayout();ListBoxVpn.IsDropDownOpen=false;}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="layout")Appearance(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="help")Help(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="apps")Panel(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="chat")Panel(true,true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="games"){GameList(true);El<TextBox>("Names").Text="cs2\r\nDota2\r\nRustClient\r\nFortniteClient-Win64-Shipping";ListRules();RulesBox.SelectedIndex=2;El<CheckBox>("Override").IsChecked=true;El<StackPanel>("RuleBody").IsEnabled=true;El<CheckBox>("Rule3").IsChecked=true;}await Task.Delay(200);win.UpdateLayout();var img=new RenderTargetBitmap((int)win.ActualWidth,(int)win.ActualHeight,96,96,PixelFormats.Pbgra32);
    img.Render(win);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(img));using(var f=File.Create("preview.png"))enc.Save(f);win.Close();
 #else
    timer.Start();if(cfg.Kind==0&&cfg.AutoConnect)await ConnectHapp();

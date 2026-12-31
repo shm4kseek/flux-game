@@ -110,8 +110,7 @@ partial class Bridge {
   Label("ClientTitle","Открыть "+cfg.Name);
   Label("Socks",cfg.Name+" · "+(proxy?Protocol:"только запуск"));
   Visible("OpenHapp",cfg.Happ!="");Visible("ConnectHapp",proxy);
-  foreach(string key in new[]{"Pin","WebChat","DesktopChat"})Btn(key).IsEnabled=proxy;
-  Label("QuickLabel","ChatGPT через прокси");
+  SetButtons();
   LayoutTiles(LayoutMask());SetConnect(false);
  }
 }
