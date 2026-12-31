@@ -14,12 +14,8 @@ input,textarea,select{min-width:0;max-width:100%;padding:8px 10px;background:#ff
 #form>.field{margin:14px 0}.field input[type=range]{margin:0;cursor:pointer;height:22px}
 
 #grip strong{letter-spacing:1.6px}
-#shell.tracking #backdrop{
- --spot:radial-gradient(circle 180px at var(--cx) var(--cy),rgba(0,0,0,calc(1 - var(--glass))),#000);
- -webkit-mask-image:var(--spot);mask-image:var(--spot)
-}
 #shell.tracking::after{
  content:"";position:absolute;inset:0;pointer-events:none;
- background:radial-gradient(circle 150px at var(--cx) var(--cy),var(--accent),transparent);
- opacity:calc(.15 * var(--glass))
+ background:radial-gradient(circle 190px at var(--cx) var(--cy),#fff 0%,var(--accent) 23%,transparent 100%);
+ opacity:calc(.28 * var(--glass))
 }

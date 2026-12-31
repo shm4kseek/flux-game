@@ -133,7 +133,7 @@ function form(){
  grid(check('Wide','Широкие заголовки'),check('Compact','Компактное окно'),check('Animate','Плавные переходы'),check('Pinned','Поверх других окон'));
  file('Wallpaper','Обои');
  grid(field('Light','Яркость','range',[20,100]),field('Blur','Размытие фона','range',[0,35]),field('Frost','Прозрачность карточек','range',[0,100]),field('BackgroundTransparency','Прозрачность фона','range',[0,100]));
- grid(...(mac?[]:[field('Radius','Скругление окна','range',[14,56])]),field('CursorGlass','Прозрачность под курсором','range',[0,100]));
+ grid(...(mac?[]:[field('Radius','Скругление окна','range',[14,56])]),field('CursorGlass','Блик под курсором','range',[0,100]));
  head('Главный экран');
  grid(...['Discord и Zapret','Браузер','Пинг','ChatGPT','Подсказки','Пинг сверху'].map((s,i)=>{const a=check('',s,{'':draft.Mask&(1<<i)});a.firstChild.oninput=e=>{draft.Mask=e.target.checked?draft.Mask|1<<i:draft.Mask&~(1<<i);appearance(draft)};return a}))
  }else if(page==='network'){
