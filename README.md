@@ -1,4 +1,6 @@
-# Flux Game Community 1.0
+<img src="docs/icon.png" alt="Flux Game" width="84">
+
+# Flux Game Community 1.0.1
 
 Панель для Windows 10 и 11, которая запускает ваши локальные приложения и помогает проверить маршрут до игрового сервера.
 
