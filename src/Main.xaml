@@ -149,10 +149,22 @@
 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource head}">Браузер и ChatGPT</TextBlock><TextBlock Name="Socks" Style="{StaticResource mini}" Margin="0,3,0,0"/></StackPanel></DockPanel>
 </StackPanel></Border></Border>
 <Border Name="Latency" Style="{StaticResource card}" Margin="0,14,0,0" Background="#A0101F40" Padding="0"><Border CornerRadius="25" Background="{StaticResource ice}" Padding="22,15"><StackPanel>
-<DockPanel Margin="0,0,0,11"><TextBlock Name="Game" Style="{StaticResource mini}" DockPanel.Dock="Right" VerticalAlignment="Center"/><TextBlock Style="{StaticResource head}">Пинг сервера</TextBlock></DockPanel>
-<DockPanel><Button Name="Test" Content="Проверить" DockPanel.Dock="Right" Background="{DynamicResource HueECF6FFFF}" Foreground="{DynamicResource Hue0E2B48}" Width="137" Margin="10,0,0,0"/>
-<Border Background="{DynamicResource Hue7506152D}" CornerRadius="22" BorderThickness="1" BorderBrush="{DynamicResource Hue50C4DBFF}"><Grid Margin="16,0"><TextBlock Name="Hint" Text="IPv4 игрового сервера" Foreground="{DynamicResource HueADC4DC}" VerticalAlignment="Center" IsHitTestVisible="False"/><TextBox Name="Ip" FontSize="15" VerticalContentAlignment="Center" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" MaxLength="15" ToolTip="Введите IPv4 и нажмите Enter"/></Grid></Border></DockPanel>
-<TextBlock Name="Result" Style="{StaticResource mini}" Margin="0,9,0,0">Укажите IP до запуска игры, чтобы сравнить задержку.</TextBlock>
+<DockPanel Margin="0,0,0,11"><TextBlock Name="Game" Style="{StaticResource mini}" DockPanel.Dock="Right" VerticalAlignment="Center"/><TextBlock Style="{StaticResource head}">Пинг</TextBlock></DockPanel>
+<DockPanel>
+<Button Name="Test" Content="Измерить" DockPanel.Dock="Right" Background="{DynamicResource HueECF6FFFF}" Foreground="{DynamicResource Hue0E2B48}" Width="121" Margin="12,0,0,0" Padding="10,8"/>
+<CheckBox Name="AutoPing" Foreground="White" VerticalAlignment="Center" Margin="16,0,0,0" DockPanel.Dock="Right" Content="Автозамер"/>
+<TextBlock Name="PingValue" FontSize="23" FontWeight="SemiBold" MinWidth="103" VerticalAlignment="Center" Text="— мс"/>
+<ComboBox Name="PingTarget" AutomationProperties.Name="До какого узла измерять пинг" Height="36" FontSize="14">
+<ComboBoxItem>Интернет · автовыбор</ComboBoxItem>
+<ComboBoxItem>Cloudflare</ComboBoxItem>
+<ComboBoxItem>Google</ComboBoxItem>
+<ComboBoxItem>Свой сервер</ComboBoxItem>
+</ComboBox></DockPanel>
+<DockPanel Name="CustomPing" Visibility="Collapsed" Margin="0,9,0,0">
+<TextBlock Style="{StaticResource mini}" VerticalAlignment="Center" Margin="0,0,10,0">IPv4 сервера</TextBlock>
+<TextBox Name="Ip" AutomationProperties.Name="IPv4 сервера" Padding="8,4" Background="#35000000" Foreground="White" CaretBrush="White" MaxLength="15" ToolTip="Введите адрес и нажмите Enter"/>
+</DockPanel>
+<TextBlock Name="Result" Style="{StaticResource mini}" Margin="0,9,0,0">Нажмите «Измерить»</TextBlock>
 </StackPanel></Border></Border>
 <DockPanel Margin="6,9,4,0"><Button Name="Refresh" DockPanel.Dock="Right" ToolTip="Обновить" Padding="11,7" FontSize="13" Content="Обновить"/><TextBlock Name="Stamp" VerticalAlignment="Center" Style="{StaticResource mini}"/></DockPanel>
 </StackPanel></ScrollViewer></DockPanel>
@@ -209,6 +221,7 @@
 <TextBlock Style="{StaticResource head}" Foreground="#A1E7FF" Margin="0,14,0,3">Приложения</TextBlock><TextBlock Style="{StaticResource mini}" Margin="0,6,0,3">Браузер Chromium (.exe)</TextBlock><DockPanel><Button Name="PickBrowser" DockPanel.Dock="Right" FontSize="13" Padding="13,7" Margin="7,0,0,0" Content="Обзор"/><TextBox Name="OptBrowser" AutomationProperties.Name="Браузер Chromium (.exe)"/></DockPanel><TextBlock Style="{StaticResource mini}" Margin="0,6,0,3">Приложение ChatGPT (.exe)</TextBlock><DockPanel><Button Name="PickChat" DockPanel.Dock="Right" FontSize="13" Padding="13,7" Margin="7,0,0,0" Content="Обзор"/><TextBox Name="OptChat" AutomationProperties.Name="Приложение ChatGPT (.exe)"/></DockPanel>
 <TextBlock Style="{StaticResource head}" Foreground="#A1E7FF" Margin="0,14,0,3">Игровой режим</TextBlock><CheckBox Name="OptAutoMode" Foreground="White" Margin="2,6,0,4" Content="Выбирать «Авто» при запуске Flux"/><CheckBox Name="OptLaunchBrowser" Foreground="White" Margin="2,6,0,4" Content="Запускать браузер с прокси при входе в игру"/><CheckBox Name="OptOpenChat" Foreground="White" Margin="2,6,0,4" Content="Открывать ChatGPT через прокси при входе в игру"/>
 <UniformGrid Columns="3"><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Поиск игр, с</TextBlock><TextBox Name="OptPoll" MaxLength="5" AutomationProperties.Name="Поиск игр, с"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">После игры, с</TextBlock><TextBox Name="OptDelay" MaxLength="5" AutomationProperties.Name="После игры, с"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Статус сети, с</TextBlock><TextBox Name="OptRefresh" MaxLength="5" AutomationProperties.Name="Статус сети, с"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Запросы ping</TextBlock><TextBox Name="OptSamples" MaxLength="5" AutomationProperties.Name="Запросы ping"/></StackPanel><StackPanel Margin="4,3"><TextBlock Style="{StaticResource mini}" Margin="0,2,0,4">Тайм-аут, мс</TextBlock><TextBox Name="OptTimeout" MaxLength="5" AutomationProperties.Name="Тайм-аут, мс"/></StackPanel></UniformGrid>
+<DockPanel Margin="4,8"><TextBlock Style="{StaticResource mini}" VerticalAlignment="Center" Margin="0,0,12,0">Интервал автозамера пинга, с (5–300)</TextBlock><TextBox Name="OptPingEvery" MaxLength="3" AutomationProperties.Name="Интервал автозамера в секундах"/></DockPanel>
 <TextBlock Style="{StaticResource mini}" Margin="0,8">Список игр и запуск Zapret настраиваются в «Список игр». При выходе Flux не закрывает другие приложения.</TextBlock>
 </StackPanel></ScrollViewer></DockPanel></Border></Border>
 <Border Name="Settings" Background="{DynamicResource Hue13031127}" Visibility="Collapsed" Margin="0,62,0,0" Padding="16">
@@ -221,7 +234,7 @@
 <UniformGrid Columns="2" Margin="0,0,0,10">
 <CheckBox Name="Tile0" Foreground="White" Margin="3,6" Content="Discord и Zapret"/>
 <CheckBox Name="Tile1" Foreground="White" Margin="3,6" Content="Браузер и ChatGPT"/>
-<CheckBox Name="Tile2" Foreground="White" Margin="3,6" Content="Пинг сервера"/>
+<CheckBox Name="Tile2" Foreground="White" Margin="3,6" Content="Пинг"/>
 <CheckBox Name="Tile3" Foreground="White" Margin="3,6" Content="Кнопка ChatGPT"/>
 <CheckBox Name="Tile4" Foreground="White" Margin="3,6" Content="Подсказки"/>
 <CheckBox Name="Tile5" Foreground="White" Margin="3,6" Content="Пинг сверху"/></UniformGrid>

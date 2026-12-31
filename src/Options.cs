@@ -15,6 +15,7 @@ partial class Bridge {
  public class Options : Service {
   public Service[] Others=new Service[0];
   public string Profile="", Browser="", Chat="", Fingerprint="";
+  public int PingEvery=15;
   public int Refresh=8, Delay=15, Poll=2, Samples=3, Timeout=750;
   public bool AutoMode=false, Elevated=true, RequireFilter=true, OpenChat=false, LaunchBrowser=false;
  }
@@ -24,8 +25,8 @@ partial class Bridge {
  static readonly JavaScriptSerializer json=new JavaScriptSerializer();
  static string[] files={"Happ","Profile","Browser","Chat"};
  static string[] flags={"AutoOpen","AutoConnect","AutoMode","Elevated","RequireFilter","UseHttp","OpenChat","LaunchBrowser"};
- static string[] numbers={"SocksPort","HttpPort","Wait","Refresh","Delay","Poll","Samples","Timeout"};
- static int[] low={1,1,2,2,0,1,1,100}, high={65535,65535,120,120,180,30,10,5000};
+ static string[] numbers={"SocksPort","HttpPort","Wait","Refresh","Delay","Poll","Samples","Timeout","PingEvery"};
+ static int[] low={1,1,2,2,0,1,1,100,5}, high={65535,65535,120,120,180,30,10,5000,300};
  static void Validate(Options o){
   ValidateServices(o);
   for(int i=0;i<numbers.Length;i++){
@@ -89,7 +90,7 @@ partial class Bridge {
    }
    Directory.CreateDirectory(gameDir);
    File.WriteAllText(settingsFile,json.Serialize(o));
-   cfg=o;ApplyService();Preferences(false);Label("Stamp","Настройки сохранены");
+   cfg=o;PingInterval();ApplyService();Preferences(false);Label("Stamp","Настройки сохранены");
   }catch(Exception e){Error(e);}
  }
  static void InitPrefs(){

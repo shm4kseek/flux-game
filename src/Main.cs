@@ -67,10 +67,10 @@ partial class Bridge {
    bool direct=Physical(s.route);bool warning=(!direct||s.tun)||s.proxy||s.valid&&!s.off||s.route=="нет маршрута";
    El<System.Windows.Shapes.Ellipse>("Signal").Fill=Ink(warning?amber:green);
    Label("Summary",s.proxy?"Системный прокси":direct?"Физический адаптер":inGame&&Physical(s.route)?"Прямой маршрут активен":s.tun?"Туннель Happ активен":s.proxy?"Включён системный прокси":!s.off?"Проверьте Game Filter":warning?"Маршрут не найден":"Проверьте маршрут");
-   Label("Advice",s.proxy?"Игровые лаунчеры могут использовать прокси Windows. Проверьте настройки Chrome и ChatGPT.":direct?"Для 1.1.1.1 выбран физический адаптер. Для проверки игры введите IP сервера.":inGame&&Physical(s.route)?"Основной IPv4 идёт через провайдера. Проверьте настройки прокси. Проверьте пинг до сервера ниже.":s.tun?"Игры могут идти через VPN. Чтобы играть напрямую, отключите TUN в Happ.":s.proxy?"Некоторые приложения могут использовать системный прокси. Проверьте настройки Happ.":!s.off?"Проверьте настройки игрового фильтра в service.bat.":"Проверьте маршрут до игрового сервера по его IP. Для разных адресов он может отличаться.");
+   Label("Advice",s.proxy?"Игровые лаунчеры могут использовать прокси Windows. Проверьте настройки Chrome и ChatGPT.":direct?"Контрольный маршрут идёт через сетевой адаптер. У игры маршрут может отличаться.":inGame&&Physical(s.route)?"Основной IPv4 идёт через провайдера. Проверьте настройки прокси. Проверьте пинг до сервера ниже.":s.tun?"Игры могут идти через VPN. Чтобы играть напрямую, отключите TUN в Happ.":s.proxy?"Некоторые приложения могут использовать системный прокси. Проверьте настройки Happ.":!s.off?"Проверьте настройки игрового фильтра в service.bat.":"Для разных серверов маршрут может отличаться.");
    Label("Route",""+s.route);
    El<TextBlock>("Route").ToolTip="Маршрут Windows до 1.1.1.1 через адаптер "+s.route;
-   Label("Game",!s.valid?"Выберите профиль":s.off?"Game Filter выключен":"Проверьте Game Filter",s.off?green:amber);
+   Label("Game",!s.valid?"":s.off?"Game Filter выключен":"Проверьте Game Filter",s.off?green:amber);
    Label("Zap",s.active?"Запущен · профиль неизвестен":!s.valid?"Подключения → профиль Zapret":!s.off&&cfg.RequireFilter?"Отключите Game Filter":"Zapret выключен",s.active?green:s.valid&&s.off?dim:amber);
    Btn("StopZap").Visibility=s.active?Visibility.Visible:Visibility.Collapsed;
    Btn("StartZap").Visibility=s.active?Visibility.Collapsed:Visibility.Visible;
@@ -98,7 +98,7 @@ partial class Bridge {
    await Task.Delay(1500);await Update();
   }catch(Exception e){Error(e);}
  }
- static void CheckIP(){Measure();}
+
  static void Landscape(){
  foreach(string n in new[]{"Tide"})using(var f=Assembly.GetExecutingAssembly().GetManifestResourceStream(n.ToLowerInvariant()+".png")){
  var b=new BitmapImage(); b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;b.StreamSource=f;b.EndInit();b.Freeze();El<Image>(n).Source=b;}
@@ -127,7 +127,7 @@ partial class Bridge {
 
 
  }
- static bool tested=false;
+
  static void Help(bool show){
   El<Border>("Help").Visibility=show?Visibility.Visible:Visibility.Collapsed;
   El<ScrollViewer>("Body").IsEnabled=!show;
@@ -141,12 +141,7 @@ partial class Bridge {
   Btn("Close").Click+=(o,e)=>win.Close();
   win.StateChanged+=(o,e)=>{if(win.WindowState==WindowState.Maximized)win.WindowState=WindowState.Normal;};
   win.KeyDown+=(o,e)=>{if(e.Key==System.Windows.Input.Key.Escape){Preferences(false);Appearance(false);Panel(false);GameList(false);Help(false);}};
-  El<TextBox>("Ip").KeyDown+=(o,e)=>{if(e.Key==System.Windows.Input.Key.Enter){CheckIP();e.Handled=true;}};
-  El<TextBox>("Ip").TextChanged+=(o,e)=>{
-   tested=false;bool blank=El<TextBox>("Ip").Text.Length==0;
-   El<TextBlock>("Hint").Visibility=blank?Visibility.Visible:Visibility.Collapsed;
-   Label("Result",blank?"Укажите IP до запуска игры, чтобы сравнить задержку.":"Нажмите Enter или «Проверить».",dim);
-  };
+  InitPing();
  }
 
  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int cmd);
@@ -164,21 +159,22 @@ partial class Bridge {
   Btn("StartZap").IsEnabled=Btn("StopZap").IsEnabled=false;
   Btn("StartZap").Click+=(o,e)=>ZapAction(false);
   Btn("StopZap").Click+=(o,e)=>ZapAction(true);
-  Wire(); InitPrefs(); InitModes(); Btn("Test").Click+=(o,e)=>CheckIP();
+  Wire(); InitPrefs(); InitModes();
   InitHapp();
   BindPanel();
   Btn("Refresh").Click+=async(o,e)=>await Update();
   var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(cfg.Refresh)};
   timer.Tick+=async(o,e)=>{timer.Interval=TimeSpan.FromSeconds(cfg.Refresh);if(win.WindowState!=WindowState.Minimized)await Update();};
   win.Loaded+=async(o,e)=>{
+   StartPing();
    await Update();
 #if PREVIEW
 
-   if(!Btn("ConnectHapp").IsEnabled && Btn("ConnectHapp").Content.ToString().StartsWith("Проверяю"))throw new Exception("Startup failed"); El<TextBox>("Ip").Text="1.1.1.1";Label("Result",Via("1.1.1.1"));Help(true);Help(false);
-   Label("Route","Wi-Fi"); Label("Summary","Физический адаптер"); Label("Advice","Введите IPv4 сервера, чтобы проверить маршрут и задержку."); Label("Zap","Выберите профиль Zapret");Label("Socks","Happ · проверка локального прокси");Label("Stamp","Flux Game Community");
-   El<TextBox>("Ip").Clear();Label("Result","Укажите IP до запуска игры, чтобы сравнить задержку.");win.UpdateLayout();
+   if(!Btn("ConnectHapp").IsEnabled && Btn("ConnectHapp").Content.ToString().StartsWith("Проверяю"))throw new Exception("Startup failed"); Help(true);Help(false);
+   Label("Route","Wi-Fi"); Label("Summary","Физический адаптер"); Label("Advice","Пинг до контрольного узла может отличаться от задержки в игре."); Label("Zap","Выберите профиль Zapret");Label("Socks","Happ · проверка локального прокси");Label("Stamp","Flux Game Community");
+   await TestPing();win.UpdateLayout();
    if(ConnectLabel(false,false)!="Подключить Happ"||ConnectLabel(true,false)!="SOCKS5 активен")throw new Exception();
-   Colorize(4);TestOptions();SetConnect(false);Label("Game","Выберите профиль");Btn("StopZap").Visibility=Visibility.Collapsed;Btn("StartZap").Visibility=Visibility.Visible;Btn("StartZap").IsEnabled=false;El<System.Windows.Shapes.Ellipse>("Signal").Fill=Ink(green);Label("ModeInfo","Обычный режим");if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="yes"){Preferences(true);ListBoxVpn.IsDropDownOpen=true;win.UpdateLayout();ListBoxVpn.IsDropDownOpen=false;}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="layout")Appearance(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="help")Help(true);await Task.Delay(200);win.UpdateLayout();var img=new RenderTargetBitmap((int)win.ActualWidth,(int)win.ActualHeight,96,96,PixelFormats.Pbgra32);
+   Colorize(4);TestOptions();SetConnect(false);Label("Game","");Btn("StopZap").Visibility=Visibility.Collapsed;Btn("StartZap").Visibility=Visibility.Visible;Btn("StartZap").IsEnabled=false;El<System.Windows.Shapes.Ellipse>("Signal").Fill=Ink(green);Label("ModeInfo","Обычный режим");if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="yes"){Preferences(true);ListBoxVpn.IsDropDownOpen=true;win.UpdateLayout();ListBoxVpn.IsDropDownOpen=false;}else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="layout")Appearance(true);else if(Environment.GetEnvironmentVariable("LOOK_PANEL")=="help")Help(true);await Task.Delay(200);win.UpdateLayout();var img=new RenderTargetBitmap((int)win.ActualWidth,(int)win.ActualHeight,96,96,PixelFormats.Pbgra32);
    img.Render(win);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(img));using(var f=File.Create("preview.png"))enc.Save(f);win.Close();
 #else
    timer.Start();if(cfg.Kind==0&&cfg.AutoConnect)await ConnectHapp();
