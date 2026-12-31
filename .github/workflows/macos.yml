@@ -1,0 +1,34 @@
+name: Build Flux for macOS
+on:
+  push:
+    branches: [cross-platform]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify Flux.app
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          rustup target add "$ARCH-apple-darwin"
+          bash build-macos.sh "$ARCH"
+          unzip -t dist/Flux-macOS.zip
+          if [[ "$ARCH" == aarch64 ]]; then
+            cargo test --release --locked --target aarch64-apple-darwin
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flux-${{ matrix.arch }}
+          path: dist/Flux-macOS.zip
+          if-no-files-found: error
+          retention-days: 7
