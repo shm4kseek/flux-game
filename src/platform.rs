@@ -290,7 +290,7 @@ fn tunnel_command(t: &V, port: u64) -> Res<Command> {
     }
     Ok(cmd)
 }
-fn ensure_proxy(c: &V, socks: bool) -> Res<u64> {
+pub(crate) fn ensure_proxy(c: &V, socks: bool) -> Res<u64> {
     let port = num(c, if socks { "SocksPort" } else { "HttpPort" });
     if num(c, "Kind") == 2 {
         return Err("Выберите профиль с прокси".into());
@@ -318,15 +318,41 @@ fn ensure_proxy(c: &V, socks: bool) -> Res<u64> {
     }
     Ok(port)
 }
+#[cfg(windows)]
+fn system_launch(c: &V, exe: &Path) -> Res<()> {
+    if crate::routing::status(c)["state"] != "active" {
+        return Err("Сначала примените правила в разделе Туннели".into());
+    }
+    ensure_proxy(c, true)?;
+    spawn(&mut Command::new(exe))
+}
 pub fn start(c: &V, action: &str) -> Res<()> {
     #[cfg(windows)]
     if action == "stopZap" {
         return stop_zap(c);
     }
+    #[cfg(windows)]
+    {
+        let managed = match action {
+            "browser" if num(c, "BrowserActionId") == 2 => Some(path(c, "Browser")?),
+            "chat" if num(c, "ChatActionId") == 3 => Some(path(c, "Chat")?),
+            _ => None,
+        };
+        if let Some(exe) = managed {
+            return system_launch(c, exe);
+        }
+    }
     if let Some(id) = action.strip_prefix("tunnel:") {
         let i = id.parse::<usize>().map_err(|_| "Нет приложения")?;
         let t = c["Tunnels"].get(i).ok_or("Нет приложения")?;
         let p = path(t, "path")?;
+        #[cfg(windows)]
+        if num(t, "mode") == 3 {
+            return system_launch(c, p);
+        }
+        if num(t, "mode") == 4 {
+            return Err("Туннель выключен".into());
+        }
         let stem = p
             .file_stem()
             .unwrap_or_default()

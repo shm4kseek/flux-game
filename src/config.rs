@@ -25,7 +25,7 @@ pub fn hash(p: &str) -> Res<String> {
 }
 pub fn defaults() -> V {
     let mut c = json!({
-    "Tunnels":[],"Name":"Happ","Kind":0,"SocksPort":10808,"HttpPort":10809,"UseHttp":false,"Happ":"","Browser":"","Chat":"","Profile":"","Fingerprint":"","Others":[],
+    "TunnelAuto":false,"BrowserBeforeTunnel":0,"ChatBeforeTunnel":0,"TunnelUDP":true,"Tunnels":[],"Name":"Happ","Kind":0,"SocksPort":10808,"HttpPort":10809,"UseHttp":false,"Happ":"","Browser":"","Chat":"","Profile":"","Fingerprint":"","Others":[],
     "ChatButton":"Открыть","BrowserButton":"Открыть","ChatActionId":0,"BrowserActionId":0,"Theme":4,"Accent":"#83ebd3","Radius":34,"CursorGlass":32,"BackgroundTransparency":0,"Frost":60,"Light":100,"Blur":0,"Mask":31,
     "Wide":true,"Chart":true,"Stats":true,"Animate":true,"Compact":false,"Tray":false,"Pinned":false,"AutoPing":false,"Target":0,"IP":"","TickRate":15,"Samples":3,"Timeout":750,"Delay":15,"Games":"RustClient\ncs2\ndota2\nMinecraft\nRobloxPlayer","Rules":{},"AutoMode":false,"AutoOpen":false,"GameWidget":false,"Widget":false,"RequireFilter":true,"Elevated":true,"Wallpaper":"","ChatGame":false,"BrowserGame":false,"ZapGame":false
     });
@@ -179,8 +179,10 @@ pub fn validate(c: &V) -> Res<()> {
         ("Timeout", 100, 5000),
         ("Samples", 1, 10),
         ("Target", 0, 3),
-        ("ChatActionId", 0, 2),
-        ("BrowserActionId", 0, 1),
+        ("ChatActionId", 0, 3),
+        ("ChatBeforeTunnel", 0, 2),
+        ("BrowserBeforeTunnel", 0, 1),
+        ("BrowserActionId", 0, 2),
         ("Theme", 0, 7),
         ("Mask", 0, 63),
         ("Delay", 0, 180),
@@ -198,7 +200,7 @@ pub fn validate(c: &V) -> Res<()> {
     if !c["Tunnels"].as_array().is_some_and(|a| {
         a.len() <= 64
             && a.iter().all(|t| {
-                t["mode"].as_u64().is_some_and(|m| m <= 2)
+                t["mode"].as_u64().is_some_and(|m| m <= 4)
                     && !text(t, "name").trim().is_empty()
                     && text(t, "name").chars().count() <= 64
                     && Path::new(text(t, "path")).is_absolute()
@@ -214,7 +216,15 @@ pub fn validate(c: &V) -> Res<()> {
             return Err("Интервал игры от 5 до 300 секунд".into());
         }
     }
-    for field in ["Wide", "Chart", "Stats", "Animate", "Compact"] {
+    for field in [
+        "TunnelUDP",
+        "TunnelAuto",
+        "Wide",
+        "Chart",
+        "Stats",
+        "Animate",
+        "Compact",
+    ] {
         if !c[field].is_boolean() {
             return Err("Некорректный переключатель".into());
         }
@@ -273,7 +283,7 @@ mod tests {
         let mut c = defaults();
         c["Tunnels"] = json!([{"name":"App","mode":1,"path":std::env::current_exe().unwrap()}]);
         assert!(validate(&c).is_ok());
-        c["Tunnels"][0]["mode"] = json!(3);
+        c["Tunnels"][0]["mode"] = json!(5);
         assert!(validate(&c).is_err());
         c["Tunnels"][0]["mode"] = json!(0);
         c["Tunnels"][0]["path"] = json!("relative.exe");

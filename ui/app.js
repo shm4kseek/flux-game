@@ -51,7 +51,25 @@ function render(){
  $('advice').textContent=preview?'Демонстрационные данные · программы не запускаются':'Пинг контрольного узла может отличаться от задержки в игре.';
  update();plot();
 }
+let routeBusy=false;
+function selectedCount(){return (c.Tunnels||[]).filter(t=>t.mode===3).length+Number(c.BrowserActionId===2)+Number(c.ChatActionId===3)}
+function switchEngine(stop){
+ if(routeBusy||preview)return;
+ routeBusy=true;updateEngine();post('routing',{stop})
+}
+function updateEngine(){
+ if(!$('engineStatus'))return;
+ const n=selectedCount(),state=status.routing?.state||'wait',running=['changed','active'].includes(state);
+ const same=state==='active'&&n===status.routing?.count;
+ const label={off:'Выключен',active:'Работает',changed:'Есть изменения',foreign:'Внешние правила',missing:'Нет службы',wait:'Проверка…'}[state];
+ text('engineStatus','Системный туннель · '+(routeBusy?'Применение…':label));
+ text('engineHint',state==='missing'?'Установите ProxiFyre x64 с Windows Packet Filter.':state==='foreign'?'Flux не заменяет существующие правила ProxiFyre.':!n&&running?'Остановите службу, чтобы снять предыдущие правила.':!n?'Выберите приложения ниже. Игры из списка исключены.':same&&!status.socks?'Служба работает, но SOCKS5 недоступен.':('Выбрано: '+n+' · SOCKS5 · '+(c.TunnelUDP?'TCP + UDP':'только TCP')+(running&&!same?' · действуют старые правила':'')));
+ $('enableEngine').disabled=routeBusy||!n||['foreign','missing','wait'].includes(state)||preview;
+ $('enableEngine').textContent=running?'Применить':'Включить';
+ $('stopEngine').hidden=!running;$('stopEngine').disabled=routeBusy;
+}
 function update(){
+ updateEngine();
  const live=c.UseHttp?status.http:status.socks;
  text('modeinfo',mode==='normal'?'Обычный режим · маршруты без изменений':mode==='play'?'Игровой режим · активен':status.active?'Авто · '+status.active:'Авто · жду запуска игры');
  text('zapStatus',status.zap?'Запущен':c.Profile?'Профиль выбран · выключен':'Выберите профиль в настройках');
@@ -59,7 +77,7 @@ function update(){
  const z=$('zapToggle');z.dataset.run=status.zap?'stopZap':'zap';
  text('zapToggle',status.zap?'Отключить':'Включить');z.disabled=(mac&&!!status.zap)||z.dataset.busy==='1';
  const b=$('connect');
- text('clientStatus',c.Kind===2?'Только запуск':live?'Прокси доступен':'Нет подключения');
+ text('clientStatus',status.routing?.state==='changed'?'Примените изменения':status.routing?.state==='active'&&status.socks?'Туннель активен':c.Kind===2?'Только запуск':live?'Прокси доступен':'Нет подключения');
  text('connect',live?'Туннели':c.Kind===0?'Подключить':'Открыть');
  b.onclick=()=>live?show('tunnels'):runAction(b,c.Kind===0?'connect':'open');
  $('signal').style.background=live?'var(--accent)':'#aaa';
@@ -161,23 +179,56 @@ function form(){
  info('Порты на 127.0.0.1. Управляйте подпиской и сервером в самом клиенте. Переключение профилей и выбор файла применяются сразу.')
  }else if(page==='tunnels'){
  const action=(title,key)=>{const a=el('button',title);a.dataset.run=key;return a};
- const row=(name,key,label,config)=>{
-  const box=el('div',null,'line tunnel');const n=el('b',name,'fill');box.append(n,action(label,key));
+ if(!mac){
+  const summary=el('section',null,'engine');
+  const title=el('b');title.id='engineStatus';
+  const details=el('p');details.id='engineHint';
+  const controls=el('div',null,'line');
+  for(const [id,title,stop] of [['enableEngine','Применить',false],['stopEngine','Остановить',true]]){
+   const b=button(title,()=>switchEngine(stop));b.id=id;if(!stop)b.className='primary';controls.append(b)
+  }
+  summary.append(title,details,controls);add(summary);
+ }
+ const row=(name,key,label,config,enabled,toggle,disabled=false)=>{
+  const box=el('div',null,'line tunnel');
+  if(!mac){
+   const pick=el('input');pick.type='checkbox';pick.checked=enabled;
+   pick.setAttribute('aria-label','Системный туннель · '+name);
+   pick.onchange=()=>{pick.disabled=true;toggle(pick.checked)};box.append(pick)
+  }
+  const n=el('b',name,'fill');n.title=name;
+  const launch=action(label,key);launch.disabled=disabled;
+  box.append(n,launch);
   const gear=button('⚙',config);gear.setAttribute('aria-label','Настроить '+name);box.append(gear);add(box);
  };
- row('Браузер','browser',c.BrowserButton||'Открыть',()=>show('browser'));
- row('ChatGPT','chat',c.ChatButton||'Открыть',()=>show('chat'));
+ const built=(id,label,system)=>{
+  const field=id+'ActionId',which=id.toLowerCase(),active=c[field]===system;
+  row(label,which,c[id+'Button']||'Открыть',()=>show(which),active,on=>{
+   if(on&&!c[id]){toast('Сначала выберите файл приложения');show(which);return}
+   const previous=id+'BeforeTunnel';
+   post('save',{patch:on?{[field]:system,[previous]:c[field]}:{[field]:c[previous]??0}})
+  })
+ };
+ built('Browser','Браузер',2);built('Chat','ChatGPT',3);
  if(!mac){
  c.Tunnels.forEach((t,index)=>{
  const editor=el('div',null,'tunnelEdit');editor.hidden=true;
- row(t.name,'tunnel:'+index,'Открыть',()=>{editor.hidden=!editor.hidden});
- const temp={...t},name=field('name','Название','text',null,temp),kind=field('mode','Способ подключения','select',['HTTP · окружение','Chromium · HTTP','Chromium · SOCKS5'],temp);
+ row(t.name,'tunnel:'+index,'Открыть',()=>{editor.hidden=!editor.hidden},t.mode===3,on=>post('editTunnel',{...t,index,mode:on?3:4}),t.mode===4);
+ const temp={...t},name=field('name','Название','text',null,temp),kind=field('mode','Способ подключения','select',['HTTP · окружение','Chromium · HTTP','Chromium · SOCKS5','Системный туннель','Отключено'],temp);
  const line=el('div',null,'line');
  line.append(button('Сохранить',()=>post('editTunnel',{...temp,index})),button('Убрать',()=>{if(confirm('Убрать приложение из Flux?'))post('removeTunnel',{index,path:t.path})}));
  editor.append(el('p',t.path,'path'),name,kind,line);add(editor)
  });
  add(button('＋ Добавить приложение',()=>post('addTunnel')));
- info('Закройте приложение перед запуском через Flux. По умолчанию используется HTTP через переменные окружения. Для Chromium выберите протокол в настройках приложения. Если программа игнорирует прокси, она может подключиться напрямую.');
+ const option=(k,label)=>{const a=check(k,label);a.firstChild.onchange=e=>post('save',{patch:{[k]:e.target.checked}});return a};
+ grid(option('TunnelUDP','Передавать UDP'),option('TunnelAuto','Включать с Flux'));
+ add(button('Игры · исключения',()=>show('games')));
+ const help=el('details',null,'routeHelp');
+ help.append(el('summary','Как это работает'),
+ el('p','Выберите EXE, нажмите «Включить» и подтвердите UAC. Перезапустите выбранные программы. Служба остаётся активной после закрытия Flux до её остановки или перезагрузки ПК.'),
+ el('p','В Happ используйте прокси без системного TUN. Остальные программы, локальная сеть и обычный DNS используют маршрут Windows. Собственные настройки прокси программ продолжают действовать.'),
+ el('p','После отключения системного туннеля браузер и ChatGPT возвращаются к прежнему способу запуска. Измените его через ⚙. При изменении списка примените правила заново.'));
+ add(help);updateEngine();
  }
  }else if(page==='zap'){
  file('Profile',mac?'Локальный исполняемый файл':'Профиль .bat или .cmd');
@@ -186,7 +237,7 @@ function form(){
  }else if(page==='browser'||page==='chat'){
  add(button('‹ Туннели',()=>show('tunnels')));
  const chat=page==='chat',k=chat?'Chat':'Browser';
- add(field(k+'Button','Надпись на кнопке'),sel(k+'ActionId','Действие',chat?[mac?'Приложение · системный маршрут':'Приложение Windows через HTTP','Сайт через прокси','Сайт без прокси браузера']:['Отдельный профиль через прокси','Отдельный профиль без прокси']));
+ add(field(k+'Button','Надпись на кнопке'),sel(k+'ActionId','Действие',chat?[mac?'Приложение · системный маршрут':'Приложение Windows через HTTP','Сайт через прокси','Сайт без прокси браузера',...(!mac?['Системный туннель']:[])]:['Отдельный профиль через прокси','Отдельный профиль без прокси',...(!mac?['Системный туннель']:[])]));
  file(k,chat?'Приложение ChatGPT':'Браузер Chromium');
  info('Для сайта используется выбранный Chromium. Перед сменой маршрута закройте отдельный профиль. Системный VPN может влиять на все приложения.')
  }else if(page==='games'){
@@ -200,7 +251,7 @@ function form(){
  area.oninput=()=>{Object.defineProperty(draft.Rules,k,{value:rule,writable:true,configurable:true,enumerable:true})};
  };info('Сохраните список перед настройкой новой игры. Приложения используют действия своих кнопок. При выходе Flux не завершает их.')
  }else{
- head('Flux · 1.2.2');info('Приложение использует отдельное хранилище настроек. Подписку и сервер настраивайте в VPN-клиенте. Flux не меняет маршруты системы.');
+ head('Flux · 1.3.0');info('Приложение использует отдельное хранилище настроек. Подписку и сервер настраивайте в VPN-клиенте. Flux не меняет маршруты системы.');
  info('Flowseal — автор сборки zapret-discord-youtube. bol-van — автор Zapret и Zapret2. Happ Proxy Utility устанавливается отдельно.');info('Шрифты Inter и Russo One · SIL OFL 1.1. Интерфейс работает через системный WebView.')
  }
  $('apply').hidden=page==='help'||page==='tunnels';text('cancel',$('apply').hidden?'Закрыть':'Отмена');$('formScroll').scrollTop=0;fit()
@@ -227,7 +278,7 @@ document.fonts.ready.then(fit);
 function show(k){page=k;draft=JSON.parse(JSON.stringify(c));$('overlay').hidden=false;form()}
 function closePanel(next=c){page='';$('overlay').hidden=true;appearance(next);fit()}
 window.receive=m=>{
- if(m.note)toast(m.note);if(m.failure){hold=false;toast(m.failure);render();if(page)appearance(draft)}
+ if(m.routeDone){routeBusy=false;updateEngine()}if(m.note)toast(m.note);if(m.failure){hold=false;if(page==='tunnels')form();toast(m.failure);render();if(page)appearance(draft)}
  if(m.saved&&hold){hold=false;closePanel(m.config||draft)}
  if(m.config){
  const old=c;c=m.config;mac=m.mac;mode=m.mode;preview=m.preview;

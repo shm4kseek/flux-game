@@ -18,3 +18,7 @@ Flux самостоятельно реализует интерфейс и за�
 ## Библиотеки Rust
 
 Версии зафиксированы в Cargo.lock. Уведомления и лицензии собраны в DEPENDENCIES.txt.
+
+## Системные туннели Windows
+
+[ProxiFyre](https://github.com/wiresock/proxifyre) распространяется отдельно по AGPL-3.0. [Windows Packet Filter](https://www.ntkernel.com/windows-packet-filter/licensing/) имеет собственную лицензию. Их бинарные файлы в архив Flux не входят.

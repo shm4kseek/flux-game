@@ -29,3 +29,7 @@ input,textarea,select{min-width:0;max-width:100%;padding:8px 10px;background:#ff
 #latency{padding:8px 15px 10px}#chart{height:42px}footer{margin:10px 8px 0;font-size:12px}
 #overlay{padding:14px;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}#sheet{max-height:calc(100vh - 30px);gap:13px;padding:20px;min-width:0}#nav button,.modes button{padding:8px 11px}#form{gap:11px}#form>.field{margin:0}.tunnel{padding:5px 0}.tunnel .fill{min-width:0}
 @media(max-width:560px){header button{font-size:12px;padding:7px}#grip svg{width:26px}#grip strong{font-size:14px}.row button[data-run],#connect{width:115px}.modes button{padding:8px}.grid{gap:9px}#sheet{padding:16px}#form .line button{padding:7px 9px}.field{font-size:12px}}
+
+.engine{background:#ffffff09;border:1px solid #ffffff20;border-radius:17px;padding:14px;display:grid;gap:8px}.engine b{color:var(--accent)}.engine button{flex:1}.tunnel input{flex-shrink:0}.tunnel button[data-run]{max-width:36%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#engineHint{overflow-wrap:anywhere}
+
+.routeHelp summary{cursor:pointer;color:var(--dim);font-size:13px}.routeHelp p{margin:8px 0}.engine .line{flex-wrap:wrap}

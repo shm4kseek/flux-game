@@ -2,6 +2,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod config;
 mod platform;
+#[cfg(windows)]
+mod routing;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use config::*;
 use serde_json::{json, Value as V};
@@ -169,7 +171,7 @@ fn change(c: &mut V, v: &V) -> Res<()> {
                 .chars()
                 .take(64)
                 .collect::<String>();
-            list.push(json!({"path":p,"name":name,"mode":0}));
+            list.push(json!({"path":p,"name":name,"mode":3}));
         }
         "editTunnel" | "removeTunnel" => {
             let list = next["Tunnels"].as_array_mut().ok_or("Нет списка")?;
@@ -365,6 +367,8 @@ fn fit_window(win: &tao::window::Window, compact: bool, height: u64) {
 }
 fn main() {
     #[cfg(windows)]
+    routing::helper();
+    #[cfg(windows)]
     std::env::set_var("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "00000000");
     let preview = std::env::args().any(|a| a == "--preview");
     let mut c = if preview { defaults() } else { load() };
@@ -529,7 +533,33 @@ fn main() {
                 round_window(&win, radius);
             }
             Event::UserEvent(Msg::Input(v)) => match text(&v, "cmd") {
+                #[cfg(windows)]
+                "routing" if !preview => {
+                    let settings = c.clone();
+                    let sender = tx.clone();
+                    let stop = flag(&v, "stop");
+                    thread::spawn(move || {
+                        let result = routing::apply(&settings, stop);
+                        let message = match result {
+                            Ok(()) if stop => "Перехват отключён".to_string(),
+                            Ok(()) => {
+                                "Правила применены. Перезапустите выбранные приложения.".to_string()
+                            }
+                            Err(e) => e,
+                        };
+                        let _ = sender
+                            .send_event(Msg::Report(json!({"routeDone":true,"note":message})));
+                        let _ = sender.send_event(Msg::Tick);
+                    });
+                }
                 "init" => {
+                    #[cfg(windows)]
+                    if !preview && flag(&c, "TunnelAuto") && {
+                        let r = routing::status(&c);
+                        r["state"] == "off" && num(&r, "count") > 0
+                    } {
+                        let _ = tx.send_event(Msg::Input(json!({"cmd":"routing","stop":false})));
+                    }
                     ready = true;
                     refresh = true;
                     if flag(&c, "AutoOpen") {
@@ -657,7 +687,12 @@ fn main() {
                     let auto = mode == "auto";
                     let version = revision;
                     thread::spawn(move || {
-                        let _ = p.send_event(Msg::Status(version, platform::status(&cfg, auto)));
+                        let mut report = platform::status(&cfg, auto);
+                        #[cfg(windows)]
+                        {
+                            report["routing"] = routing::status(&cfg);
+                        }
+                        let _ = p.send_event(Msg::Status(version, report));
                     });
                 }
                 if !busy
