@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), post=(cmd,extras={})=>window.ipc.postMessage(JSON.stringify({cmd,...extras}));
 let c={}, draft={}, mode='normal', mac=false, status={}, page='', preview=false, toastTimer, historyData=[], lastHost='', lastResult='', hold=false;
-const names={look:'Настройки',network:'Настройки',system:'Настройки',vpn:'Подключения',zap:'Zapret',browser:'Кнопка браузера',chat:'Кнопка ChatGPT',games:'Список игр',help:'О проекте'};
+const names={tunnels:'Туннели',look:'Настройки',network:'Настройки',system:'Настройки',vpn:'Подключения',zap:'Zapret',browser:'Кнопка браузера',chat:'Кнопка ChatGPT',games:'Список игр',help:'О проекте'};
 const themes=['Океан','Ирис','Мята','Роза','Обсидиан','Титан','Иней','Полночь'],nodes=['Интернет · авто','Cloudflare','Google','Свой IPv4'];
 const text=(id,val)=>$(id).textContent=val;
 function toast(msg){text('toast',msg);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4100)}
@@ -38,18 +38,16 @@ function appearance(v){
  set('font',v.Wide?'Russo,Inter':'Inter');set('accent',v.Accent);
  set('tint','rgba(11,14,20,'+(.95-v.Frost*.006)+')');
  $('wall').style.filter=['','hue-rotate(45deg)','hue-rotate(-48deg)','hue-rotate(110deg)','grayscale(1) brightness(.42)','grayscale(.85)','grayscale(.6) brightness(1.3)','brightness(.68)'][v.Theme]+' blur('+v.Blur+'px) brightness('+(v.Light/100)+')';
- for(const [id,bit] of Object.entries({zap:1,browser:2,latency:4,chat:8,advice:16,services:11}))$(id).hidden=!(v.Mask&bit);
+ for(const [id,bit] of Object.entries({zap:1,happ:2,latency:4,advice:16,services:3}))$(id).hidden=!(v.Mask&bit);
  $('latency').style.order=v.Mask&32?-1:1;
  $('chart').hidden=!v.Chart;$('stats').hidden=!v.Stats;
 }
 function render(){
  appearance(c);text('platform',mac?'macOS':'Windows');
- text('browserButton',c.BrowserButton||'Открыть');text('chatButton',c.ChatButton||'Открыть');
- text('open','Открыть '+c.Name);$('open').hidden=!c.Happ;
- $('connect').hidden=c.Kind!==0;text('connect','Подключить '+c.Name);
+ text('clientName',c.Name);
  $('automatic').checked=c.AutoPing;text('target',c.Target===3?c.IP:nodes[c.Target]);
  for(const x of document.querySelectorAll('[data-mode]'))x.classList.toggle('selected',x.dataset.mode===mode);
- $('route').textContent=c.Name+'  ·  '+(c.Kind===2?'Только запуск':c.UseHttp?'HTTP':'SOCKS5');
+ text('route','Сеть');
  $('advice').textContent=preview?'Демонстрационные данные · программы не запускаются':'Пинг контрольного узла может отличаться от задержки в игре.';
  update();plot();
 }
@@ -58,13 +56,20 @@ function update(){
  text('modeinfo',mode==='normal'?'Обычный режим · маршруты без изменений':mode==='play'?'Игровой режим · активен':status.active?'Авто · '+status.active:'Авто · жду запуска игры');
  text('zapStatus',status.zap?'Запущен':c.Profile?'Профиль выбран · выключен':'Выберите профиль в настройках');
  $('zapStatus').classList.toggle('warn',!status.zap);
- document.querySelector('[data-run=zap]').disabled=!!status.zap;
- const web=c.Name+' · '+(c.UseHttp?'HTTP':'SOCKS5')+(live?' доступен':' недоступен');
- text('browserStatus',c.BrowserActionId?'Отдельный профиль без прокси':web);
- $('browserStatus').classList.toggle('warn',!c.BrowserActionId&&!live);
- text('chatStatus',c.ChatActionId===0?(mac?'Приложение · системный маршрут':'Приложение · HTTP '+(status.http?'доступен':'недоступен')):c.ChatActionId===2?'Сайт без прокси':'Сайт · '+web);
- $('chatStatus').classList.toggle('warn',c.ChatActionId===0?!mac&&!status.http:c.ChatActionId===1&&!live);
- $('connect').disabled=!!live;if(live)text('connect','Прокси активен');else text('connect','Подключить '+c.Name);
+ const z=$('zapToggle');z.dataset.run=status.zap?'stopZap':'zap';
+ text('zapToggle',status.zap?'Отключить':'Включить');z.disabled=(mac&&!!status.zap)||z.dataset.busy==='1';
+ const b=$('connect');
+ text('clientStatus',c.Kind===2?'Только запуск':live?'Прокси доступен':'Нет подключения');
+ text('connect',live?'Туннели':c.Kind===0?'Подключить':'Открыть');
+ b.onclick=()=>live?show('tunnels'):runAction(b,c.Kind===0?'connect':'open');
+ $('signal').style.background=live?'var(--accent)':'#aaa';
+}
+function runAction(b,key){
+ if(preview){toast('Предпросмотр · запуск отключён');return}
+ if(b.disabled)return;
+ post('run',{key});b.dataset.busy='1';b.disabled=true;
+ if(key==='connect'||key==='requestConnect')toast('Подключаем '+c.Name+'…');
+ setTimeout(()=>{delete b.dataset.busy;b.disabled=false;update()},1800)
 }
 function plot(){
  const now=Date.now();historyData=historyData.filter(x=>now-x.t<=60000);
@@ -100,9 +105,9 @@ function el(tag,content,cls){
 function button(title,fn){const b=el('button',title);b.onclick=fn;return b}
 function form(){
  const f=$('form');f.replaceChildren();const nav=$('nav');nav.replaceChildren();text('heading',names[page]);
- const group=['look','network','system'].includes(page)?['look','network','system']:['vpn','zap'].includes(page)?['vpn','zap']:[];
+ const group=['look','network','system'].includes(page)?['look','network','system']:['vpn','tunnels','zap'].includes(page)?['vpn','tunnels','zap']:[];
  nav.hidden=!group.length;
- const labels={look:'Оформление',network:'Мониторинг',system:'Программа',vpn:'Клиент VPN',zap:'Zapret'};
+ const labels={look:'Оформление',network:'Мониторинг',system:'Программа',vpn:'Клиент VPN',tunnels:'Туннели',zap:'Zapret'};
  for(const k of group){const b=button(labels[k],()=>{page=k;form()});b.classList.toggle('selected',page===k);nav.append(b)}
  const add=(...items)=>f.append(...items),grid=(...items)=>{let g=el('div',null,'grid');g.append(...items);add(g)},info=t=>add(el('p',t)),head=t=>add(el('h3',t));
  function field(k,title,type='text',opts,ref=draft){
@@ -135,29 +140,51 @@ function form(){
  grid(field('Light','Яркость','range',[20,100]),field('Blur','Размытие фона','range',[0,35]),field('Frost','Прозрачность карточек','range',[0,100]),field('BackgroundTransparency','Прозрачность фона','range',[0,100]));
  grid(...(mac?[]:[field('Radius','Скругление окна','range',[14,56])]),field('CursorGlass','Блик под курсором','range',[0,100]));
  head('Главный экран');
- grid(...['Discord и Zapret','Браузер','Пинг','ChatGPT','Подсказки','Пинг сверху'].map((s,i)=>{const a=check('',s,{'':draft.Mask&(1<<i)});a.firstChild.oninput=e=>{draft.Mask=e.target.checked?draft.Mask|1<<i:draft.Mask&~(1<<i);appearance(draft)};return a}))
+ grid(...['Zapret','Клиент VPN','Пинг','','Подсказки','Пинг сверху'].flatMap((s,i)=>{if(!s)return [];const a=check('',s,{'':draft.Mask&(1<<i)});a.firstChild.oninput=e=>{draft.Mask=e.target.checked?draft.Mask|1<<i:draft.Mask&~(1<<i);appearance(draft)};return a}))
  }else if(page==='network'){
  grid(check('AutoPing','Автозамер пинга'),check('Chart','График за минуту'),check('Stats','Джиттер и потери'),check('Widget','Мини-виджет'));
  add(sel('Target','Контрольный узел',nodes),field('IP','IPv4 для своего сервера'));
  grid(num('TickRate','Пауза, с',5,300),num('Samples','Запросов за замер',1,10),num('Timeout','Тайм-аут, мс',100,5000),check('GameWidget','Виджет в игре'));
  info('Пинг не включается сам при входе в игру. Замеры выполняются только для видимой карточки или вручную.')
  }else if(page==='system'){
- grid(check('Tray','Сворачивать в трей'),check('AutoOpen','Открывать VPN при старте'));
+ grid(check('Tray','Сворачивать в трей'),check('AutoOpen','Запускать клиент при старте и подключать Happ'));
  info('Нажмите на значок в трее для возврата. Опции запуска относятся только к этой версии Flux.');
  head('Перенос оформления');grid(button('Экспорт JSON',()=>post('export')),button('Импорт JSON',()=>post('import')));
  info('Выбор файлов, импорт и смена VPN-профиля применяются сразу. Перед этим сохраните остальные правки.')
  }else if(page==='vpn'){
+ if(c.Happ){const open=el('button','Открыть '+c.Name);open.dataset.run='open';if(c.Kind===0){const connect=el('button','Подключить Happ');connect.dataset.run='requestConnect';grid(open,connect)}else add(open)}
  const list=el('select');list.add(new Option(c.Name,0));c.Others.forEach((v,i)=>list.add(new Option(v.Name,i+1)));
  list.onchange=()=>{if(+list.value)post('vpn',{mode:'select',index:+list.value-1})};
  const row=el('div',null,'line');row.append(list,button('Добавить',()=>post('vpn',{mode:'add'})));if(c.Others.length)row.append(button('Удалить',()=>{if(confirm('Убрать активный профиль из Flux?'))post('vpn',{mode:'remove',index:0})}));add(row);
  add(field('Name','Название профиля'),sel('Kind','Клиент',['Happ','Другой локальный прокси','Только запуск']));
  file('Happ','VPN-клиент');grid(num('SocksPort','SOCKS5',1,65535),num('HttpPort','HTTP',1,65535));add(check('UseHttp','Браузер через HTTP вместо SOCKS5'));
  info('Порты на 127.0.0.1. Управляйте подпиской и сервером в самом клиенте. Переключение профилей и выбор файла применяются сразу.')
+ }else if(page==='tunnels'){
+ const action=(title,key)=>{const a=el('button',title);a.dataset.run=key;return a};
+ const row=(name,key,label,config)=>{
+  const box=el('div',null,'line tunnel');const n=el('b',name,'fill');box.append(n,action(label,key));
+  const gear=button('⚙',config);gear.setAttribute('aria-label','Настроить '+name);box.append(gear);add(box);
+ };
+ row('Браузер','browser',c.BrowserButton||'Открыть',()=>show('browser'));
+ row('ChatGPT','chat',c.ChatButton||'Открыть',()=>show('chat'));
+ if(!mac){
+ c.Tunnels.forEach((t,index)=>{
+ const editor=el('div',null,'tunnelEdit');editor.hidden=true;
+ row(t.name,'tunnel:'+index,'Открыть',()=>{editor.hidden=!editor.hidden});
+ const temp={...t},name=field('name','Название','text',null,temp),kind=field('mode','Способ подключения','select',['HTTP · окружение','Chromium · HTTP','Chromium · SOCKS5'],temp);
+ const line=el('div',null,'line');
+ line.append(button('Сохранить',()=>post('editTunnel',{...temp,index})),button('Убрать',()=>{if(confirm('Убрать приложение из Flux?'))post('removeTunnel',{index,path:t.path})}));
+ editor.append(el('p',t.path,'path'),name,kind,line);add(editor)
+ });
+ add(button('＋ Добавить приложение',()=>post('addTunnel')));
+ info('Закройте приложение перед запуском через Flux. По умолчанию используется HTTP через переменные окружения. Для Chromium выберите протокол в настройках приложения. Если программа игнорирует прокси, она может подключиться напрямую.');
+ }
  }else if(page==='zap'){
  file('Profile',mac?'Локальный исполняемый файл':'Профиль .bat или .cmd');
  if(!mac)add(check('RequireFilter','Проверять отключение Game Filter'),check('Elevated','Запрашивать права администратора'));
  info(mac?'Windows-скрипты .bat на Mac не поддерживаются. Выберите подготовленный локальный исполняемый файл. Flux не повышает права.':'Перед запуском Flux проверяет SHA-256 выбранного файла. Используйте только доверенную сборку и её зависимости.')
  }else if(page==='browser'||page==='chat'){
+ add(button('‹ Туннели',()=>show('tunnels')));
  const chat=page==='chat',k=chat?'Chat':'Browser';
  add(field(k+'Button','Надпись на кнопке'),sel(k+'ActionId','Действие',chat?[mac?'Приложение · системный маршрут':'Приложение Windows через HTTP','Сайт через прокси','Сайт без прокси браузера']:['Отдельный профиль через прокси','Отдельный профиль без прокси']));
  file(k,chat?'Приложение ChatGPT':'Браузер Chromium');
@@ -173,13 +200,32 @@ function form(){
  area.oninput=()=>{Object.defineProperty(draft.Rules,k,{value:rule,writable:true,configurable:true,enumerable:true})};
  };info('Сохраните список перед настройкой новой игры. Приложения используют действия своих кнопок. При выходе Flux не завершает их.')
  }else{
- head('Flux · 1.2.0');info('Приложение использует отдельное хранилище настроек. Подписку и сервер настраивайте в VPN-клиенте. Flux не меняет маршруты системы.');
+ head('Flux · 1.2.2');info('Приложение использует отдельное хранилище настроек. Подписку и сервер настраивайте в VPN-клиенте. Flux не меняет маршруты системы.');
  info('Flowseal — автор сборки zapret-discord-youtube. bol-van — автор Zapret и Zapret2. Happ Proxy Utility устанавливается отдельно.');info('Шрифты Inter и Russo One · SIL OFL 1.1. Интерфейс работает через системный WebView.')
  }
- $('apply').hidden=page==='help';text('cancel',page==='help'?'Закрыть':'Отмена');f.scrollTop=0
+ $('apply').hidden=page==='help'||page==='tunnels';text('cancel',$('apply').hidden?'Закрыть':'Отмена');$('formScroll').scrollTop=0;fit()
 }
-function show(k){post('size',{small:false});page=k;draft=JSON.parse(JSON.stringify(c));$('overlay').hidden=false;form()}
-function closePanel(next=c){page='';$('overlay').hidden=true;appearance(next);post('size',{small:next.Compact})}
+// Measure intrinsic content, including the hidden part of a scrolling sheet.
+let fitFrame=0,lastFit='';
+function fit(){
+ if(fitFrame)return;
+ fitFrame=requestAnimationFrame(()=>{
+  fitFrame=0;
+  if(!c.Name)return;
+  const small=document.body.classList.contains('compact');
+  const main=document.querySelector('main'),css=getComputedStyle(main);
+  const height=Math.ceil(page
+   ? $('sheet').offsetHeight-$('formScroll').clientHeight+$('form').offsetHeight+32
+   : document.querySelector('header').offsetHeight+$('home').offsetHeight+parseFloat(css.paddingTop)+parseFloat(css.paddingBottom)+2);
+  const key=[small,height,devicePixelRatio].join('/');
+  if(key!==lastFit){lastFit=key;post('size',{small,height})}
+ })
+}
+const dimensions=new ResizeObserver(fit);
+for(const el of [document.querySelector('header'),$('home'),$('sheet'),$('form'),$('nav')])dimensions.observe(el);
+document.fonts.ready.then(fit);
+function show(k){page=k;draft=JSON.parse(JSON.stringify(c));$('overlay').hidden=false;form()}
+function closePanel(next=c){page='';$('overlay').hidden=true;appearance(next);fit()}
 window.receive=m=>{
  if(m.note)toast(m.note);if(m.failure){hold=false;toast(m.failure);render();if(page)appearance(draft)}
  if(m.saved&&hold){hold=false;closePanel(m.config||draft)}
@@ -187,14 +233,18 @@ window.receive=m=>{
  const old=c;c=m.config;mac=m.mac;mode=m.mode;preview=m.preview;
  if(old.IP!==c.IP||old.Target!==c.Target||!c.AutoPing&&old.AutoPing)historyData=[];
  $('wall').style.backgroundImage=m.wallpaper?'url('+m.wallpaper+')':'';
- render();if(page){let changed=false;for(const k of Object.keys(c))if(JSON.stringify(old[k])!==JSON.stringify(c[k])){draft[k]=JSON.parse(JSON.stringify(c[k]));changed=true}if(changed){const top=$('form').scrollTop;form();$('form').scrollTop=top}appearance(draft)}else if(old.Compact!==c.Compact)post('size',{small:c.Compact});
+ render();if(page){let changed=false;for(const k of Object.keys(c))if(JSON.stringify(old[k])!==JSON.stringify(c[k])){draft[k]=JSON.parse(JSON.stringify(c[k]));changed=true}if(changed){
+ const scroll=$('formScroll'),top=scroll.scrollTop;
+ const added=page==='tunnels'&&c.Tunnels.length>old.Tunnels.length;
+ form();scroll.scrollTop=added?scroll.scrollHeight:top;
+ }appearance(draft)}fit();
  if(preview){status={http:true,socks:true};update();[26,23,24,28,26,30,27,24,27,25,26,24].forEach((v,i)=>sample({host:'1.1.1.1',values:[v-1,v,v+1],sent:3},Date.now()-55000+i*5000))}
  }
  if(m.status){status=m.status;update()}
  if(m.ping)sample(m.ping)
 };
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.page)show(d.page);if(d.mode)post('mode',{key:d.mode});if(d.cmd)post(d.cmd);if(d.run)post('run',{key:d.run})});
+ if(d.page)show(d.page);if(d.mode)post('mode',{key:d.mode});if(d.cmd)post(d.cmd);if(d.run)runAction(b,d.run)});
 $('apply').onclick=()=>{if(hold)return;const bad=$('form').querySelector('input:invalid');if(bad){bad.reportValidity();return}if(preview){closePanel();return}
  let patch={};for(const k of Object.keys(c))if(JSON.stringify(draft[k])!==JSON.stringify(c[k]))patch[k]=draft[k];
  hold=true;post('save',{patch})};
@@ -203,7 +253,7 @@ $('automatic').onchange=e=>post('save',{patch:{AutoPing:e.target.checked}});
 $('grip').onmousedown=e=>{if(e.button===0)post('drag')};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&page)closePanel()});
 document.addEventListener('contextmenu',e=>{if(!e.target.matches('input,textarea'))e.preventDefault()});
-window.addEventListener('resize',()=>{if(c.Name)plot()});
+window.addEventListener('resize',()=>{if(c.Name){plot();fit()}});
 let dragged='';
 for(const id of ['services','latency']){const card=$(id);card.draggable=true;card.ondragstart=e=>{dragged=id;e.dataTransfer.setData('text/plain',id)};card.ondragover=e=>e.preventDefault();card.ondrop=e=>{e.preventDefault();if(dragged&&dragged!==id)post('save',{patch:{Mask:c.Mask^32}});dragged=''};card.ondragend=()=>dragged=''}
 setInterval(()=>{if(historyData.length)plot()},1000);post('init');

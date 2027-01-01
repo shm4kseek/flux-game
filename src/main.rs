@@ -71,7 +71,7 @@ fn pick(k: &str) -> Res<Option<String>> {
                 d.add_filter("Zapret", &["bat", "cmd"])
             }
         }
-        "Browser" | "Happ" | "Chat" => {
+        "Browser" | "Happ" | "Chat" | "Tunnel" => {
             if MAC {
                 d.add_filter("Приложение", &["app"])
             } else {
@@ -88,6 +88,14 @@ fn pick(k: &str) -> Res<Option<String>> {
     if !matches!(path.components().next(),Some(std::path::Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::Disk(_)|std::path::Prefix::VerbatimDisk(_)))
     {
         return Err("Выберите локальный файл".into());
+    }
+    if k == "Tunnel"
+        && (!path.is_file()
+            || !path
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("exe")))
+    {
+        return Err("Выберите локальный EXE-файл".into());
     }
     if k == "Profile" {
         if !path.is_file()
@@ -126,6 +134,7 @@ fn change(c: &mut V, v: &V) -> Res<()> {
                     || matches!(
                         k.as_str(),
                         "Happ"
+                            | "Tunnels"
                             | "Browser"
                             | "Chat"
                             | "Profile"
@@ -139,8 +148,48 @@ fn change(c: &mut V, v: &V) -> Res<()> {
                 next[k] = val.clone();
             }
         }
+        "addTunnel" => {
+            if MAC {
+                return Err("Только для Windows".into());
+            }
+            let Some(p) = pick("Tunnel")? else {
+                return Ok(());
+            };
+            let list = next["Tunnels"].as_array_mut().ok_or("Нет списка")?;
+            if list
+                .iter()
+                .any(|t| text(t, "path").to_lowercase() == p.to_lowercase())
+            {
+                return Err("Приложение уже добавлено".into());
+            }
+            let name = std::path::Path::new(&p)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Приложение")
+                .chars()
+                .take(64)
+                .collect::<String>();
+            list.push(json!({"path":p,"name":name,"mode":0}));
+        }
+        "editTunnel" | "removeTunnel" => {
+            let list = next["Tunnels"].as_array_mut().ok_or("Нет списка")?;
+            let i = v["index"].as_u64().ok_or("Нет номера")? as usize;
+            let item = list.get_mut(i).ok_or("Нет приложения")?;
+            if text(item, "path") != text(v, "path") {
+                return Err("Список изменился".into());
+            }
+            if text(v, "cmd") == "removeTunnel" {
+                list.remove(i);
+            } else {
+                item["name"] = json!(text(v, "name").trim());
+                item["mode"] = v["mode"].clone();
+            }
+        }
         "pick" => {
             let key = text(v, "key");
+            if key == "Tunnel" {
+                return Err("Выберите раздел приложений".into());
+            }
             let Some(p) = pick(key)? else { return Ok(()) };
             if key == "Profile" {
                 next["Fingerprint"] = json!(hash(&p)?);
@@ -270,6 +319,50 @@ fn round_window(win: &tao::window::Window, radius: u32) {
         }
     }
 }
+#[cfg(windows)]
+fn fit_window(win: &tao::window::Window, compact: bool, height: u64) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    if win.is_minimized() {
+        return;
+    }
+    let scale = win.scale_factor();
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let ok = unsafe {
+        GetMonitorInfoW(
+            MonitorFromWindow(win.hwnd() as _, MONITOR_DEFAULTTONEAREST),
+            &mut info,
+        )
+    };
+    let area = info.rcWork;
+    let available = if ok != 0 {
+        ((area.bottom - area.top) as f64 / scale) - 20.
+    } else {
+        840.
+    };
+    let h = (height.clamp(250, 900) as f64).min(available.max(250.));
+    let w = if compact { 540. } else { 592. };
+    let size = LogicalSize::new(w, h).to_physical::<u32>(scale);
+    if size != win.inner_size() {
+        win.set_inner_size(size);
+    }
+    if ok != 0 {
+        if let Ok(p) = win.outer_position() {
+            let x =
+                p.x.clamp(area.left, (area.right - size.width as i32).max(area.left));
+            let y =
+                p.y.clamp(area.top, (area.bottom - size.height as i32).max(area.top));
+            if (x, y) != (p.x, p.y) {
+                win.set_outer_position(tao::dpi::PhysicalPosition::new(x, y));
+            }
+        }
+    }
+}
 fn main() {
     #[cfg(windows)]
     std::env::set_var("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "00000000");
@@ -303,8 +396,8 @@ fn main() {
     let win = builder
         .with_title(if preview { "Flux Preview" } else { "Flux" })
         .with_window_icon(Some(icon))
-        .with_inner_size(LogicalSize::new(814., 812.))
-        .with_min_inner_size(LogicalSize::new(640., 410.))
+        .with_inner_size(LogicalSize::new(592., 584.))
+        .with_min_inner_size(LogicalSize::new(520., 250.))
         .with_decorations(MAC)
         .with_transparent(!MAC)
         .with_resizable(false)
@@ -391,7 +484,10 @@ fn main() {
             return;
         }
         thread::spawn(move || {
-            let message = match platform::launch(&settings, &key) {
+            let message = match platform::start(&settings, &key) {
+                Ok(()) if key == "connect" && num(&settings, "Kind") == 0 => {
+                    "Прокси Happ доступен".to_owned()
+                }
                 Ok(()) => "Команда запуска отправлена".to_owned(),
                 Err(e) => e,
             };
@@ -437,7 +533,16 @@ fn main() {
                     ready = true;
                     refresh = true;
                     if flag(&c, "AutoOpen") {
-                        launch("open".into(), c.clone(), tx.clone());
+                        launch(
+                            if num(&c, "Kind") == 0 {
+                                "connect"
+                            } else {
+                                "open"
+                            }
+                            .into(),
+                            c.clone(),
+                            tx.clone(),
+                        );
                     }
                     let _ = tx.send_event(Msg::Tick);
                 }
@@ -504,9 +609,13 @@ fn main() {
                 }
                 "size" => {
                     let small = flag(&v, "small");
+                    let height = v["height"].as_u64().unwrap_or(584);
+                    #[cfg(windows)]
+                    fit_window(&win, small, height);
+                    #[cfg(not(windows))]
                     win.set_inner_size(LogicalSize::new(
-                        if small { 700. } else { 814. },
-                        if small { 465. } else { 812. },
+                        if small { 540. } else { 592. },
+                        height.clamp(250, 840) as f64,
                     ));
                 }
                 "widget" => {

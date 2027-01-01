@@ -267,6 +267,149 @@ fn run_zap(c: &V, p: &Path) -> Res<()> {
     }
     Ok(())
 }
+// The selected executable receives proxy settings only in its own process.
+fn tunnel_command(t: &V, port: u64) -> Res<Command> {
+    let p = path(t, "path")?;
+    if !p.is_file() || !p.extension().is_some_and(|s| s.eq_ignore_ascii_case("exe")) {
+        return Err("Выберите EXE-файл".into());
+    }
+    let mode = num(t, "mode");
+    let mut cmd = Command::new(p);
+    cmd.current_dir(p.parent().ok_or("Нет папки")?);
+    let protocol = if mode == 2 { "socks5" } else { "http" };
+    let url = format!("{protocol}://127.0.0.1:{port}");
+    if mode != 0 {
+        cmd.arg(format!("--proxy-server={url}"));
+    }
+    for k in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+        cmd.env(k, &url);
+    }
+    cmd.env("NO_PROXY", "localhost,127.0.0.1,::1");
+    if mode != 2 {
+        cmd.env("NODE_USE_ENV_PROXY", "1");
+    }
+    Ok(cmd)
+}
+fn ensure_proxy(c: &V, socks: bool) -> Res<u64> {
+    let port = num(c, if socks { "SocksPort" } else { "HttpPort" });
+    if num(c, "Kind") == 2 {
+        return Err("Выберите профиль с прокси".into());
+    }
+    if online(port, socks) {
+        return Ok(port);
+    }
+    if num(c, "Kind") != 0 {
+        return Err("Подключите локальный прокси".into());
+    }
+    static CONNECT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = CONNECT.lock().map_err(|_| "Повторите подключение")?;
+    if !online(port, socks) {
+        launch(c, "connect")?;
+        let until = std::time::Instant::now() + Duration::from_secs(15);
+        while std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(450));
+            if online(port, socks) {
+                return Ok(port);
+            }
+        }
+        return Err(format!(
+            "Happ не открыл порт {port}. Проверьте профиль и режим прокси."
+        ));
+    }
+    Ok(port)
+}
+pub fn start(c: &V, action: &str) -> Res<()> {
+    #[cfg(windows)]
+    if action == "stopZap" {
+        return stop_zap(c);
+    }
+    if let Some(id) = action.strip_prefix("tunnel:") {
+        let i = id.parse::<usize>().map_err(|_| "Нет приложения")?;
+        let t = c["Tunnels"].get(i).ok_or("Нет приложения")?;
+        let p = path(t, "path")?;
+        let stem = p
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase();
+        if processes().contains(&stem) {
+            return Err("Сначала полностью закройте приложение, включая трей.".into());
+        }
+        let port = ensure_proxy(c, num(t, "mode") == 2)?;
+        return spawn(&mut tunnel_command(t, port)?);
+    }
+    if action == "requestConnect" && num(c, "Kind") == 0 {
+        return launch(c, "connect");
+    }
+    if action == "connect" && num(c, "Kind") == 0 {
+        return ensure_proxy(c, !flag(c, "UseHttp")).map(|_| ());
+    }
+    if (action == "browser" && num(c, "BrowserActionId") == 0)
+        || (action == "chat" && num(c, "ChatActionId") == 1)
+    {
+        ensure_proxy(c, !flag(c, "UseHttp"))?;
+    }
+    if cfg!(windows) && action == "chat" && num(c, "ChatActionId") == 0 {
+        ensure_proxy(c, false)?;
+    }
+    launch(c, action)
+}
+#[cfg(windows)]
+fn stop_zap(c: &V) -> Res<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    let profile = path(c, "Profile")?;
+    if hash(text(c, "Profile"))? != text(c, "Fingerprint") {
+        return Err("Выберите профиль Zapret заново".into());
+    }
+    let dir = profile.parent().ok_or("Нет папки")?;
+    let script = dir.join("service.bat");
+    let bytes = std::fs::read(&script).map_err(|_| "Рядом с профилем нет service.bat")?;
+    let supported = String::from_utf8_lossy(&bytes).contains("if \"%~1\"==\"flux_remove\"");
+    let msg = if supported {
+        "Remove Services остановит все winws и удалит службы Zapret и WinDivert. Это может затронуть другие программы."
+    } else {
+        "В открывшемся меню выберите Remove Services. Это может затронуть другие программы, использующие WinDivert."
+    };
+    if rfd::MessageDialog::new()
+        .set_title("Отключить Zapret?")
+        .set_description(format!(
+            "{msg}\n\nРазрешить запуск от администратора?\n{}",
+            script.display()
+        ))
+        .set_buttons(rfd::MessageButtons::YesNo)
+        .show()
+        != rfd::MessageDialogResult::Yes
+    {
+        return Err("Отключение отменено".into());
+    }
+    if std::fs::read(&script).ok().as_ref() != Some(&bytes) {
+        return Err("service.bat изменён".into());
+    }
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    let file = wide(&script);
+    let folder = wide(dir);
+    let verb = wide(Path::new("runas"));
+    let arg = wide(Path::new("flux_remove"));
+    let rc = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            file.as_ptr(),
+            if supported {
+                arg.as_ptr()
+            } else {
+                std::ptr::null()
+            },
+            folder.as_ptr(),
+            1,
+        )
+    };
+    if rc as isize <= 32 {
+        return Err("Windows отменила запуск service.bat".into());
+    }
+    Ok(())
+}
 pub fn launch(c: &V, action: &str) -> Res<()> {
     match action {
         "browser" => launch_browser(c, num(c, "BrowserActionId") == 0, false),
@@ -349,6 +492,40 @@ mod tests {
     fn local_ping() {
         assert!(ping(Ipv4Addr::LOCALHOST, 1000).is_some());
         assert!(address("255.255.255.255").is_err());
+    }
+    #[test]
+    fn reject_invalid_tunnel() {
+        assert!(start(&defaults(), "tunnel:0").is_err());
+        assert!(start(&defaults(), "tunnel:-1").is_err());
+        assert!(start(&defaults(), "tunnel:").is_err());
+    }
+    #[test]
+    #[cfg(windows)]
+    fn tunnel_is_process_local() {
+        for mode in [0, 1, 2] {
+            let exe = std::env::current_exe().unwrap();
+            let t = json!({"path":exe,"mode":mode});
+            let cmd = tunnel_command(&t, 10809).unwrap();
+            let url = if mode == 2 {
+                "socks5://127.0.0.1:10809"
+            } else {
+                "http://127.0.0.1:10809"
+            };
+            assert_eq!(cmd.get_program(), exe.as_os_str());
+            for key in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+                assert!(cmd
+                    .get_envs()
+                    .any(|(k, v)| k == key && v == Some(std::ffi::OsStr::new(url))));
+            }
+            if mode == 0 {
+                assert_eq!(cmd.get_args().count(), 0)
+            } else {
+                assert_eq!(
+                    cmd.get_args().next().unwrap(),
+                    std::ffi::OsStr::new(&format!("--proxy-server={url}"))
+                )
+            }
+        }
     }
     #[test]
     fn no_unknown_commands() {
