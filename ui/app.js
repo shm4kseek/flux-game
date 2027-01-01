@@ -78,15 +78,15 @@ function update(){
  text('zapToggle',status.zap?'Отключить':'Включить');z.disabled=(mac&&!!status.zap)||z.dataset.busy==='1';
  const b=$('connect');
  text('clientStatus',status.routing?.state==='changed'?'Примените изменения':status.routing?.state==='active'&&status.socks?'Туннель активен':c.Kind===2?'Только запуск':live?'Прокси доступен':'Нет подключения');
- text('connect',live?'Туннели':c.Kind===0?'Подключить':'Открыть');
- b.onclick=()=>live?show('tunnels'):runAction(b,c.Kind===0?'connect':'open');
+ if(!b.dataset.action)text('connect',c.Kind===0?(live?'Отключить':'Подключить'):live?'Туннели':'Открыть');
+ b.onclick=()=>c.Kind===0?runAction(b,live?'disconnect':'connect'):live?show('tunnels'):runAction(b,'open');
  $('signal').style.background=live?'var(--accent)':'#aaa';
 }
 function runAction(b,key){
  if(preview){toast('Предпросмотр · запуск отключён');return}
  if(b.disabled)return;
  post('run',{key});b.dataset.busy='1';b.disabled=true;
- if(key==='connect'||key==='requestConnect')toast('Подключаем '+c.Name+'…');
+ if(key==='connect'||key==='disconnect'){b.textContent=key==='connect'?'Подключение…':'Отключение…';b.dataset.action=key;return}
  setTimeout(()=>{delete b.dataset.busy;b.disabled=false;update()},1800)
 }
 function plot(){
@@ -165,12 +165,12 @@ function form(){
  grid(num('TickRate','Пауза, с',5,300),num('Samples','Запросов за замер',1,10),num('Timeout','Тайм-аут, мс',100,5000),check('GameWidget','Виджет в игре'));
  info('Пинг не включается сам при входе в игру. Замеры выполняются только для видимой карточки или вручную.')
  }else if(page==='system'){
- grid(check('Tray','Сворачивать в трей'),check('AutoOpen','Запускать клиент при старте и подключать Happ'));
+ add(check('Tray','Сворачивать в трей'));if(c.Kind!==0)add(check('AutoOpen','Запускать клиент вместе с Flux'));
  info('Нажмите на значок в трее для возврата. Опции запуска относятся только к этой версии Flux.');
  head('Перенос оформления');grid(button('Экспорт JSON',()=>post('export')),button('Импорт JSON',()=>post('import')));
  info('Выбор файлов, импорт и смена VPN-профиля применяются сразу. Перед этим сохраните остальные правки.')
  }else if(page==='vpn'){
- if(c.Happ){const open=el('button','Открыть '+c.Name);open.dataset.run='open';if(c.Kind===0){const connect=el('button','Подключить Happ');connect.dataset.run='requestConnect';grid(open,connect)}else add(open)}
+ if(c.Happ){const open=el('button','Открыть '+c.Name);open.dataset.run='open';add(open)}
  const list=el('select');list.add(new Option(c.Name,0));c.Others.forEach((v,i)=>list.add(new Option(v.Name,i+1)));
  list.onchange=()=>{if(+list.value)post('vpn',{mode:'select',index:+list.value-1})};
  const row=el('div',null,'line');row.append(list,button('Добавить',()=>post('vpn',{mode:'add'})));if(c.Others.length)row.append(button('Удалить',()=>{if(confirm('Убрать активный профиль из Flux?'))post('vpn',{mode:'remove',index:0})}));add(row);
@@ -221,7 +221,7 @@ function form(){
  });
  add(button('＋ Добавить приложение',()=>post('addTunnel')));
  const option=(k,label)=>{const a=check(k,label);a.firstChild.onchange=e=>post('save',{patch:{[k]:e.target.checked}});return a};
- grid(option('TunnelUDP','Передавать UDP'),option('TunnelAuto','Включать с Flux'));
+ grid(option('TunnelUDP','Передавать UDP'),option('TunnelAuto',c.Kind===0?'Включать с Happ':'Включать с Flux'));
  add(button('Игры · исключения',()=>show('games')));
  const help=el('details',null,'routeHelp');
  help.append(el('summary','Как это работает'),
@@ -251,7 +251,7 @@ function form(){
  area.oninput=()=>{Object.defineProperty(draft.Rules,k,{value:rule,writable:true,configurable:true,enumerable:true})};
  };info('Сохраните список перед настройкой новой игры. Приложения используют действия своих кнопок. При выходе Flux не завершает их.')
  }else{
- head('Flux · 1.3.0');info('Приложение использует отдельное хранилище настроек. Подписку и сервер настраивайте в VPN-клиенте. Flux не меняет маршруты системы.');
+ head('Flux · 1.3.1');info('Приложение использует отдельное хранилище настроек. Подписку и сервер настраивайте в VPN-клиенте. Flux не меняет маршруты системы.');
  info('Flowseal — автор сборки zapret-discord-youtube. bol-van — автор Zapret и Zapret2. Happ Proxy Utility устанавливается отдельно.');info('Шрифты Inter и Russo One · SIL OFL 1.1. Интерфейс работает через системный WebView.')
  }
  $('apply').hidden=page==='help'||page==='tunnels';text('cancel',$('apply').hidden?'Закрыть':'Отмена');$('formScroll').scrollTop=0;fit()
@@ -278,6 +278,7 @@ document.fonts.ready.then(fit);
 function show(k){page=k;draft=JSON.parse(JSON.stringify(c));$('overlay').hidden=false;form()}
 function closePanel(next=c){page='';$('overlay').hidden=true;appearance(next);fit()}
 window.receive=m=>{
+ if(m.finished&&$('connect').dataset.action===m.finished){const b=$('connect');delete b.dataset.busy;delete b.dataset.action;b.disabled=false;update()}
  if(m.routeDone){routeBusy=false;updateEngine()}if(m.note)toast(m.note);if(m.failure){hold=false;if(page==='tunnels')form();toast(m.failure);render();if(page)appearance(draft)}
  if(m.saved&&hold){hold=false;closePanel(m.config||draft)}
  if(m.config){

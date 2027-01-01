@@ -301,22 +301,42 @@ pub(crate) fn ensure_proxy(c: &V, socks: bool) -> Res<u64> {
     if num(c, "Kind") != 0 {
         return Err("Подключите локальный прокси".into());
     }
-    static CONNECT: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = CONNECT.lock().map_err(|_| "Повторите подключение")?;
-    if !online(port, socks) {
-        launch(c, "connect")?;
-        let until = std::time::Instant::now() + Duration::from_secs(15);
-        while std::time::Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(450));
-            if online(port, socks) {
-                return Ok(port);
-            }
-        }
-        return Err(format!(
-            "Happ не открыл порт {port}. Проверьте профиль и режим прокси."
-        ));
+    Err("Сначала подключите Happ на главном экране".into())
+}
+fn switch_happ(c: &V, connect: bool) -> Res<()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.try_lock().map_err(|_| "Дождитесь переключения")?;
+    let socks = !flag(c, "UseHttp");
+    let port = num(c, if socks { "SocksPort" } else { "HttpPort" });
+    #[cfg(windows)]
+    if !connect
+        && matches!(
+            crate::routing::status(c)["state"].as_str(),
+            Some("active" | "changed")
+        )
+    {
+        crate::routing::apply(c, true)?;
     }
-    Ok(port)
+    if online(port, socks) != connect {
+        launch(c, if connect { "connect" } else { "disconnect" })?;
+        let until = std::time::Instant::now() + Duration::from_secs(15);
+        while online(port, socks) != connect {
+            if std::time::Instant::now() >= until {
+                return Err(format!(
+                    "Happ не подтвердил переключение. Проверьте порт {port}"
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    }
+    #[cfg(windows)]
+    if connect && flag(c, "TunnelAuto") {
+        let r = crate::routing::status(c);
+        if r["state"] == "off" && num(&r, "count") > 0 {
+            crate::routing::apply(c, false)?;
+        }
+    }
+    Ok(())
 }
 #[cfg(windows)]
 fn system_launch(c: &V, exe: &Path) -> Res<()> {
@@ -364,11 +384,8 @@ pub fn start(c: &V, action: &str) -> Res<()> {
         let port = ensure_proxy(c, num(t, "mode") == 2)?;
         return spawn(&mut tunnel_command(t, port)?);
     }
-    if action == "requestConnect" && num(c, "Kind") == 0 {
-        return launch(c, "connect");
-    }
-    if action == "connect" && num(c, "Kind") == 0 {
-        return ensure_proxy(c, !flag(c, "UseHttp")).map(|_| ());
+    if matches!(action, "connect" | "disconnect") && num(c, "Kind") == 0 {
+        return switch_happ(c, action == "connect");
     }
     if (action == "browser" && num(c, "BrowserActionId") == 0)
         || (action == "chat" && num(c, "ChatActionId") == 1)
@@ -468,22 +485,27 @@ pub fn launch(c: &V, action: &str) -> Res<()> {
                 spawn(&mut cmd)
             }
         }
-        "open" | "connect" => {
+        "open" | "connect" | "disconnect" => {
             let p = path(c, "Happ")?;
             let mut cmd = app(p, false);
-            if action == "connect" && num(c, "Kind") == 0 {
+            if action != "open" && num(c, "Kind") == 0 {
                 if !p
                     .file_stem()
                     .is_some_and(|n| n.eq_ignore_ascii_case("happ"))
                 {
                     return Err("Выберите Happ или режим другого клиента".into());
                 }
+                let uri = if action == "connect" {
+                    "happ://connect"
+                } else {
+                    "happ://disconnect"
+                };
                 #[cfg(windows)]
-                cmd.arg("happ://connect");
+                return quiet_happ(p, uri);
                 #[cfg(target_os = "macos")]
                 {
                     cmd = Command::new("/usr/bin/open");
-                    cmd.arg("-a").arg(p).arg("happ://connect");
+                    cmd.arg("-a").arg(p).arg(uri);
                 }
             }
             spawn(&mut cmd)
@@ -557,4 +579,62 @@ mod tests {
     fn no_unknown_commands() {
         assert!(launch(&defaults(), "other").is_err());
     }
+}
+
+// Qt may reactivate an existing instance even when the launcher requests SW_HIDE.
+#[cfg(windows)]
+fn quiet_happ(p: &Path, uri: &str) -> Res<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::{
+        Foundation::*,
+        System::Threading::*,
+        UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
+    };
+    unsafe extern "system" fn hide(hwnd: HWND, data: LPARAM) -> i32 {
+        if IsWindowVisible(hwnd) == 0 || !GetWindow(hwnd, GW_OWNER).is_null() {
+            return 1;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        let proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if !proc.is_null() {
+            let mut buf = [0u16; 1024];
+            let mut len = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(proc, 0, buf.as_mut_ptr(), &mut len);
+            CloseHandle(proc);
+            if ok != 0
+                && String::from_utf16_lossy(&buf[..len as usize])
+                    .eq_ignore_ascii_case(&*(data as *const String))
+            {
+                ShowWindowAsync(hwnd, SW_HIDE);
+            }
+        }
+        1
+    }
+    let exe: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+    let arg: Vec<u16> = uri.encode_utf16().chain([0]).collect();
+    let path = p.to_string_lossy().into_owned();
+    unsafe {
+        if ShellExecuteW(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            exe.as_ptr(),
+            arg.as_ptr(),
+            std::ptr::null(),
+            SW_HIDE,
+        ) as isize
+            <= 32
+        {
+            return Err("Не удалось запустить Happ".into());
+        }
+    }
+    std::thread::spawn(move || {
+        for i in 0..100 {
+            unsafe {
+                EnumWindows(Some(hide), &path as *const String as isize);
+            }
+            std::thread::sleep(Duration::from_millis(if i < 60 { 20 } else { 80 }));
+        }
+    });
+    Ok(())
 }

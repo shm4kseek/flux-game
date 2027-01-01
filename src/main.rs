@@ -492,10 +492,12 @@ fn main() {
                 Ok(()) if key == "connect" && num(&settings, "Kind") == 0 => {
                     "Прокси Happ доступен".to_owned()
                 }
+                Ok(()) if key == "disconnect" => "Happ отключён".to_owned(),
                 Ok(()) => "Команда запуска отправлена".to_owned(),
                 Err(e) => e,
             };
-            let _ = sender.send_event(Msg::Report(note(&message)));
+            let _ = sender.send_event(Msg::Report(json!({"note":message,"finished":key})));
+            let _ = sender.send_event(Msg::Tick);
         });
     };
     let dispatch = move |event: Event<Msg>,
@@ -554,7 +556,7 @@ fn main() {
                 }
                 "init" => {
                     #[cfg(windows)]
-                    if !preview && flag(&c, "TunnelAuto") && {
+                    if !preview && num(&c, "Kind") != 0 && flag(&c, "TunnelAuto") && {
                         let r = routing::status(&c);
                         r["state"] == "off" && num(&r, "count") > 0
                     } {
@@ -562,17 +564,8 @@ fn main() {
                     }
                     ready = true;
                     refresh = true;
-                    if flag(&c, "AutoOpen") {
-                        launch(
-                            if num(&c, "Kind") == 0 {
-                                "connect"
-                            } else {
-                                "open"
-                            }
-                            .into(),
-                            c.clone(),
-                            tx.clone(),
-                        );
+                    if num(&c, "Kind") != 0 && flag(&c, "AutoOpen") {
+                        launch("open".into(), c.clone(), tx.clone());
                     }
                     let _ = tx.send_event(Msg::Tick);
                 }
