@@ -1,0 +1,74 @@
+name: Verify Flux for Windows
+on:
+  push:
+    branches: [ci/windows-2.0]
+permissions:
+  contents: read
+jobs:
+  source:
+    name: Build and test Rust
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - run: cargo clippy --release --locked --all-targets
+  package:
+    name: Test release and interface
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the published Windows build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.0.0-beta.1 --pattern '*Windows-x64.zip'
+          $zip = Get-Item Flux-2.0.0-beta.1-Windows-x64.zip
+          if ((Get-FileHash $zip).Hash -ne '4834c2a814a85698ab0d9c9e2adefff34fcef1f3ade012f0d23ca57a7d07c691') { throw 'Unexpected release SHA-256' }
+          Expand-Archive $zip -DestinationPath package
+      - name: Install WebView2 if missing
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe")) {
+            $setup = Join-Path $env:RUNNER_TEMP WebView2Setup.exe
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+            $sig = Get-AuthenticodeSignature $setup
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {throw 'WebView2 signature invalid'}
+            $install = Start-Process $setup -ArgumentList '/silent','/install' -WindowStyle Hidden -Wait -PassThru
+            if ($install.ExitCode) {throw "WebView2 setup failed $($install.ExitCode)"}
+          }
+      - name: Start and close the published EXE in preview
+        run: |
+          $exe = (Get-Item package/*/Flux.exe).FullName
+          $app = Start-Process $exe -ArgumentList '--preview' -WindowStyle Hidden -PassThru
+          try {
+            for ($i=0; $i -lt 45; $i++) {
+              Start-Sleep 1
+              $app.Refresh()
+              if ($app.HasExited) {throw "Unexpected exit $($app.ExitCode)"}
+              $web = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) AND Name='msedgewebview2.exe'"
+              if ($web -and $app.MainWindowHandle -and $app.Responding) {break}
+            }
+            if (!$web -or !$app.Responding -or $app.MainWindowTitle -ne 'Flux Preview') {throw 'No responsive WebView2 window'}
+            Start-Sleep 3
+            if (!$app.CloseMainWindow() -or !$app.WaitForExit(15000) -or $app.ExitCode -ne 0) {throw 'Failed to close preview'}
+          } finally {
+            if (!$app.HasExited) {$app.Kill()}
+          }
+      - name: Check translations
+        if: always()
+        run: node locales/check.cjs
+      - name: Exercise 48 layouts and mock connection changes
+        if: always()
+        run: |
+          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1
+          node tests/windows-ui.cjs
