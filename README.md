@@ -6,6 +6,8 @@ Flux позволяет управлять Happ и Zapret из одного ок
 
 **[Скачать Flux для Windows x64](https://github.com/shm4kseek/Flux/releases/download/v1.3.1/Flux-1.3.1-Windows.zip)** · [Что изменилось в 1.3.1](https://github.com/shm4kseek/Flux/releases/tag/v1.3.1) · [Исходный код версии 1.3.1](https://github.com/shm4kseek/Flux/tree/v1.3.1)
 
+**[Попробовать Flux 2.0 для Windows x64](https://github.com/shm4kseek/Flux/releases/tag/v2.0.0-beta.1)** · В бете появились меню в трее, проверка установки Zapret и список исключений для Happ. Маршрут игр и работу с телефона ещё предстоит проверить.
+
 ## Первый запуск
 
 1. Распакуйте архив целиком и запустите **Flux.exe**. Для работы нужен WebView2 Runtime. У сборки нет цифровой подписи.
