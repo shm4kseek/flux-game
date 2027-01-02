@@ -1,9 +1,20 @@
 #![recursion_limit = "512"]
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod config;
+#[cfg(windows)]
+mod diagnostics;
+#[cfg(windows)]
+mod happ;
+mod i18n;
 mod platform;
 #[cfg(windows)]
 mod routing;
+#[cfg(windows)]
+mod split;
+#[cfg(windows)]
+mod tray;
+#[cfg(windows)]
+mod zapret;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use config::*;
 use serde_json::{json, Value as V};
@@ -28,8 +39,12 @@ enum Msg {
     Input(V),
     Report(V),
     Status(u64, V),
+    #[cfg(windows)]
+    Probe(u64, V),
     Ping(u64, Res<V>),
     Wake,
+    #[cfg(windows)]
+    Tray(String),
     Tick,
 }
 fn send(w: &WebView, v: V) {
@@ -68,20 +83,28 @@ fn pick(k: &str) -> Res<Option<String>> {
     let d = match k {
         "Profile" => {
             if MAC {
-                d.set_title("Выберите доверенный исполняемый файл или скрипт Zapret")
+                d.set_title(crate::i18n::t(
+                    "native.choose_a_trusted_zapret_executable_or",
+                ))
             } else {
+                #[cfg(windows)]
+                let d = if let Some(dir) = zapret::inspect(&load())["folder"].as_str() {
+                    d.set_directory(dir)
+                } else {
+                    d
+                };
                 d.add_filter("Zapret", &["bat", "cmd"])
             }
         }
         "Browser" | "Happ" | "Chat" | "Tunnel" => {
             if MAC {
-                d.add_filter("Приложение", &["app"])
+                d.add_filter(crate::i18n::t("native.application"), &["app"])
             } else {
-                d.add_filter("Приложение", &["exe"])
+                d.add_filter(crate::i18n::t("native.application"), &["exe"])
             }
         }
-        "Wallpaper" => d.add_filter("Изображение", &["jpg", "jpeg", "png"]),
-        _ => return Err("Проверьте тип файла".into()),
+        "Wallpaper" => d.add_filter(crate::i18n::t("native.image"), &["jpg", "jpeg", "png"]),
+        _ => return Err(crate::i18n::t("native.check_the_file_type").into()),
     };
     let Some(path) = d.pick_file() else {
         return Ok(None);
@@ -89,7 +112,7 @@ fn pick(k: &str) -> Res<Option<String>> {
     #[cfg(windows)]
     if !matches!(path.components().next(),Some(std::path::Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::Disk(_)|std::path::Prefix::VerbatimDisk(_)))
     {
-        return Err("Выберите локальный файл".into());
+        return Err(crate::i18n::t("native.select_a_local_file").into());
     }
     if k == "Tunnel"
         && (!path.is_file()
@@ -97,7 +120,7 @@ fn pick(k: &str) -> Res<Option<String>> {
                 .extension()
                 .is_some_and(|x| x.eq_ignore_ascii_case("exe")))
     {
-        return Err("Выберите локальный EXE-файл".into());
+        return Err(crate::i18n::t("native.select_a_local_exe_file").into());
     }
     if k == "Profile" {
         if !path.is_file()
@@ -111,14 +134,14 @@ fn pick(k: &str) -> Res<Option<String>> {
                     "bat" | "cmd"
                 ))
         {
-            return Err("Нужен файл профиля".into());
+            return Err(crate::i18n::t("native.select_a_profile_file").into());
         }
         let ans = rfd::MessageDialog::new()
-            .set_title("Доверенный профиль Zapret")
-            .set_description(format!(
-                "Разрешить запуск этого файла? Проверьте также его зависимости.\n{}",
-                path.display()
-            ))
+            .set_title(crate::i18n::t("native.trusted_zapret_profile"))
+            .set_description(
+                crate::i18n::t("native.allow_this_file_to_run_check")
+                    .replace("{}", &path.display().to_string()),
+            )
             .set_buttons(rfd::MessageButtons::YesNo)
             .show();
         if ans != rfd::MessageDialogResult::Yes {
@@ -127,58 +150,91 @@ fn pick(k: &str) -> Res<Option<String>> {
     }
     Ok(Some(path.to_string_lossy().into_owned()))
 }
-fn change(c: &mut V, v: &V) -> Res<()> {
+// Only accept executable paths that came from the native picker in this edit.
+#[derive(Default)]
+struct Selection {
+    key: String,
+    path: String,
+    fingerprint: String,
+}
+fn update_preferences(c: &V, v: &V, selected: &Selection) -> Res<V> {
+    let mut next = c.clone();
+    if flag(v, "createProfile") {
+        let mut old = json!({});
+        copy_keys(&mut old, c, VPN);
+        next["Others"]
+            .as_array_mut()
+            .ok_or(crate::i18n::t("native.list_unavailable"))?
+            .push(old);
+        next["Happ"] = json!("");
+        next["AutoOpen"] = json!(false);
+    }
+    for (k, val) in v["patch"]
+        .as_object()
+        .ok_or(crate::i18n::t("native.missing_settings"))?
+    {
+        if matches!(
+            k.as_str(),
+            "Happ" | "Browser" | "Chat" | "Profile" | "Wallpaper"
+        ) {
+            let path = val
+                .as_str()
+                .ok_or(crate::i18n::t("native.select_a_local_file"))?;
+            if !path.is_empty() && (selected.key != *k || path != selected.path) {
+                return Err(crate::i18n::t("native.use_the_file_picker_to_select").into());
+            }
+            if k == "Profile" {
+                next["Fingerprint"] = json!(if path.is_empty() {
+                    ""
+                } else {
+                    &selected.fingerprint
+                });
+            }
+        } else if next.get(k).is_none()
+            || matches!(k.as_str(), "Tunnels" | "Fingerprint" | "Others")
+        {
+            return Err(crate::i18n::t("native.use_the_file_picker_to_select").into());
+        }
+        next[k] = val.clone();
+    }
+    validate(&next)?;
+    Ok(next)
+}
+fn change(c: &mut V, v: &V, selected: &Selection) -> Res<()> {
     let mut next = c.clone();
     match text(v, "cmd") {
-        "save" => {
-            for (k, val) in v["patch"].as_object().ok_or("Нет параметров")? {
-                if next.get(k).is_none()
-                    || matches!(
-                        k.as_str(),
-                        "Happ"
-                            | "Tunnels"
-                            | "Browser"
-                            | "Chat"
-                            | "Profile"
-                            | "Fingerprint"
-                            | "Others"
-                            | "Wallpaper"
-                    )
-                {
-                    return Err("Путь выбирается через диалог".into());
-                }
-                next[k] = val.clone();
-            }
-        }
+        "save" => next = update_preferences(c, v, selected)?,
         "addTunnel" => {
             if MAC {
-                return Err("Только для Windows".into());
+                return Err(crate::i18n::t("native.windows_only").into());
             }
-            let Some(p) = pick("Tunnel")? else {
-                return Ok(());
-            };
-            let list = next["Tunnels"].as_array_mut().ok_or("Нет списка")?;
+            if selected.key != "Tunnel" || selected.path != text(v, "path") {
+                return Err(crate::i18n::t("native.select_a_local_exe_file").into());
+            }
+            let p = &selected.path;
+            let list = next["Tunnels"]
+                .as_array_mut()
+                .ok_or(crate::i18n::t("native.list_unavailable"))?;
             if list
                 .iter()
                 .any(|t| text(t, "path").to_lowercase() == p.to_lowercase())
             {
-                return Err("Приложение уже добавлено".into());
+                return Err(crate::i18n::t("native.app_already_added").into());
             }
-            let name = std::path::Path::new(&p)
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("Приложение")
-                .chars()
-                .take(64)
-                .collect::<String>();
-            list.push(json!({"path":p,"name":name,"mode":3}));
+            list.push(json!({"path":p,"name":text(v,"name").trim(),"mode":v["mode"]}));
         }
         "editTunnel" | "removeTunnel" => {
-            let list = next["Tunnels"].as_array_mut().ok_or("Нет списка")?;
-            let i = v["index"].as_u64().ok_or("Нет номера")? as usize;
-            let item = list.get_mut(i).ok_or("Нет приложения")?;
+            let list = next["Tunnels"]
+                .as_array_mut()
+                .ok_or(crate::i18n::t("native.list_unavailable"))?;
+            let i = v["index"]
+                .as_u64()
+                .ok_or(crate::i18n::t("native.missing_index"))? as usize;
+            let item = list
+                .get_mut(i)
+                .ok_or(crate::i18n::t("native.app_not_found"))?;
             if text(item, "path") != text(v, "path") {
-                return Err("Список изменился".into());
+                return Err(crate::i18n::t("native.the_list_has_changed").into());
             }
             if text(v, "cmd") == "removeTunnel" {
                 list.remove(i);
@@ -190,7 +246,7 @@ fn change(c: &mut V, v: &V) -> Res<()> {
         "pick" => {
             let key = text(v, "key");
             if key == "Tunnel" {
-                return Err("Выберите раздел приложений".into());
+                return Err(crate::i18n::t("native.select_the_apps_section").into());
             }
             let Some(p) = pick(key)? else { return Ok(()) };
             if key == "Profile" {
@@ -198,7 +254,7 @@ fn change(c: &mut V, v: &V) -> Res<()> {
             }
             next[key] = json!(p);
             if key == "Wallpaper" && wallpaper(&next).is_empty() {
-                return Err("Выберите PNG или JPEG размером до 16 МБ".into());
+                return Err(crate::i18n::t("native.choose_a_png_or_jpeg_up").into());
             }
         }
         "clear" => {
@@ -215,28 +271,21 @@ fn change(c: &mut V, v: &V) -> Res<()> {
             copy_keys(&mut profile, c, VPN);
             let mut others = c["Others"].as_array().cloned().unwrap_or_default();
             let chosen = match text(v, "mode") {
-                "add" => {
-                    let mut new = defaults();
-                    new["Name"] = json!(format!("VPN {}", others.len() + 2));
-                    new["Kind"] = json!(1);
-                    new["Happ"] = json!("");
-                    new
-                }
                 "select" | "remove" => {
                     let i = num(v, "index") as usize;
                     if i >= others.len() {
-                        return Err("Нет профиля".into());
+                        return Err(crate::i18n::t("native.profile_not_found").into());
                     }
                     others.remove(i)
                 }
-                _ => return Err("Нет действия".into()),
+                _ => return Err(crate::i18n::t("native.missing_action").into()),
             };
             if v["mode"] != "remove" {
                 others.push(profile);
             }
             copy_keys(&mut next, &chosen, VPN);
             next["Others"] = json!(others);
-            next["AutoOpen"] = json!(false);
+            next["AutoOpen"] = json!(num(&chosen, "Kind") != 0 && flag(&chosen, "AutoOpen"));
         }
         "import" => {
             let Some(p) = rfd::FileDialog::new()
@@ -245,17 +294,17 @@ fn change(c: &mut V, v: &V) -> Res<()> {
             else {
                 return Ok(());
             };
-            if fs::metadata(&p).map_err(|e| e.to_string())?.len() > 16384 {
-                return Err("Слишком большой файл".into());
+            if fs::metadata(&p).map_err(crate::i18n::io)?.len() > 16384 {
+                return Err(crate::i18n::t("native.file_too_large").into());
             }
-            let x: V = serde_json::from_slice(&fs::read(p).map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
+            let x: V = serde_json::from_slice(&fs::read(p).map_err(crate::i18n::io)?)
+                .map_err(|_| crate::i18n::t("native.invalid_json"))?;
             if x["Format"] != 1 {
-                return Err("Нужен файл оформления Flux".into());
+                return Err(crate::i18n::t("native.choose_a_flux_appearance_file").into());
             }
             copy_keys(&mut next, &x, LOOK);
         }
-        _ => return Err("Нет действия".into()),
+        _ => return Err(crate::i18n::t("native.missing_action").into()),
     }
     save(&next)?;
     *c = next;
@@ -305,7 +354,9 @@ fn round_window(win: &tao::window::Window, radius: u32) {
     if size.width == 0 || size.height == 0 {
         return;
     }
-    let diameter = (2.0 * radius as f64 * win.scale_factor()).round() as i32;
+    // A GDI region has binary coverage. Keep it outside the WebView's
+    // antialiased corners, only trimming the transparent hit-test area.
+    let diameter = (2.0 * radius.saturating_sub(7) as f64 * win.scale_factor()).round() as i32;
     unsafe {
         let region = CreateRoundRectRgn(
             0,
@@ -372,6 +423,7 @@ fn main() {
     std::env::set_var("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "00000000");
     let preview = std::env::args().any(|a| a == "--preview");
     let mut c = if preview { defaults() } else { load() };
+    i18n::select(num(&c, "Language"));
     // Each copy owns one isolated settings file and WebView profile.
     let _instance = if preview {
         None
@@ -381,7 +433,7 @@ fn main() {
         if file.try_lock().is_err() {
             rfd::MessageDialog::new()
                 .set_title("Flux")
-                .set_description("Панель уже открыта. Проверьте также значок в трее.")
+                .set_description(crate::i18n::t("native.flux_is_already_open_check_the"))
                 .show();
             return;
         }
@@ -455,11 +507,35 @@ fn main() {
     let web = builder.build(&win).unwrap();
     let tray_tx = tx.clone();
     tray_icon::TrayIconEvent::set_event_handler(Some(move |e| {
-        if matches!(e, tray_icon::TrayIconEvent::Click { .. }) {
+        if matches!(
+            e,
+            tray_icon::TrayIconEvent::Click {
+                button: tray_icon::MouseButton::Left,
+                button_state: tray_icon::MouseButtonState::Up,
+                ..
+            }
+        ) {
             let _ = tray_tx.send_event(Msg::Wake);
         }
     }));
-    let mut tray = None;
+    #[cfg(windows)]
+    {
+        let messages = tx.clone();
+        tray_icon::menu::MenuEvent::set_event_handler(Some(
+            move |event: tray_icon::menu::MenuEvent| {
+                let _ = messages.send_event(Msg::Tray(event.id().0.clone()));
+            },
+        ));
+    }
+    let mut tray: Option<tray_icon::TrayIcon> = None;
+    #[cfg(windows)]
+    let (mut menu_actions, mut tray_status, mut pending, mut zap_state, mut check_after_download) = (
+        tray::Actions::default(),
+        V::Null,
+        String::new(),
+        String::new(),
+        false,
+    );
     let mut widget: Option<(tao::window::Window, WebView)> = None;
     let mut mode = if flag(&c, "AutoMode") {
         "auto"
@@ -473,7 +549,11 @@ fn main() {
     let mut busy = false;
     let mut scanning = false;
     let mut revision = 0u64;
+    let mut selected = Selection::default();
+    let appearance_defaults = skin(&defaults());
     let mut ready = false;
+    #[cfg(windows)]
+    let mut recovery = happ::Recovery::default();
     let mut force = false;
     let epoch = Arc::new(AtomicU64::new(0));
     let tick = tx.clone();
@@ -488,15 +568,21 @@ fn main() {
             return;
         }
         thread::spawn(move || {
-            let message = match platform::start(&settings, &key) {
+            let result = platform::start(&settings, &key);
+            let failed = result.is_err();
+            let message = match result {
                 Ok(()) if key == "connect" && num(&settings, "Kind") == 0 => {
-                    "Прокси Happ доступен".to_owned()
+                    crate::i18n::t("native.happ_proxy_available").to_owned()
                 }
-                Ok(()) if key == "disconnect" => "Happ отключён".to_owned(),
-                Ok(()) => "Команда запуска отправлена".to_owned(),
+                Ok(()) if key == "disconnect" => {
+                    crate::i18n::t("native.happ_disconnected").to_owned()
+                }
+                Ok(()) => crate::i18n::t("native.launch_request_sent").to_owned(),
                 Err(e) => e,
             };
-            let _ = sender.send_event(Msg::Report(json!({"note":message,"finished":key})));
+            let _ = sender.send_event(Msg::Report(
+                json!({"note":message,"failed":failed,"finished":key}),
+            ));
             let _ = sender.send_event(Msg::Tick);
         });
     };
@@ -510,21 +596,54 @@ fn main() {
             #[cfg(windows)]
             Event::WindowEvent {
                 event:
-                    WindowEvent::Resized(_)
+                    event @ (WindowEvent::Resized(_)
                     | WindowEvent::ScaleFactorChanged { .. }
-                    | WindowEvent::Focused(true),
+                    | WindowEvent::Focused(true)),
                 window_id,
                 ..
-            } if window_id == win.id() => round_window(&win, radius),
+            } if window_id == win.id() => {
+                round_window(&win, radius);
+                if check_after_download && matches!(event, WindowEvent::Focused(true)) {
+                    check_after_download = false;
+                    let _ = tx.send_event(Msg::Input(json!({"cmd":"zapProbe"})));
+                }
+            }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 window_id,
                 ..
             } => {
                 if window_id == win.id() {
-                    *flow = ControlFlow::Exit
+                    if ready {
+                        send(&web, json!({"requestClose":true}))
+                    } else {
+                        *flow = ControlFlow::Exit
+                    }
                 } else if let Some((a, _)) = &widget {
                     a.set_visible(false)
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(Msg::Tray(id))
+                if tray.is_some() && menu_actions.accepts(&id) && !preview =>
+            {
+                match id.as_str() {
+                    "show" => {
+                        let _ = tx.send_event(Msg::Wake);
+                    }
+                    "quit" => send(&web, json!({"requestClose":true,"trayQuit":true})),
+                    "vpnSettings" | "zapSettings" => {
+                        let _ = tx.send_event(Msg::Wake);
+                        send(
+                            &web,
+                            json!({"trayPage":if id=="vpnSettings"{"vpn"}else{"zap"}}),
+                        );
+                    }
+                    _ if pending.is_empty() => {
+                        let _ = tx
+                            .send_event(Msg::Input(json!({"cmd":"run","key":id,"fromTray":true})));
+                    }
+                    _ => {}
                 }
             }
             Event::UserEvent(Msg::Wake) => {
@@ -536,21 +655,129 @@ fn main() {
             }
             Event::UserEvent(Msg::Input(v)) => match text(&v, "cmd") {
                 #[cfg(windows)]
+                "processes" if !preview => {
+                    let mut names = platform::processes();
+                    names.sort();
+                    names.dedup();
+                    send(&web, json!({"processes":names}))
+                }
+                "stage" if !preview => {
+                    let key = text(&v, "key");
+                    let result = pick(if matches!(key, "Game" | "Direct") {
+                        "Tunnel"
+                    } else {
+                        key
+                    })
+                    .and_then(|path| {
+                        if let Some(path) = path {
+                            if key == "Wallpaper"
+                                && wallpaper(&json!({"Wallpaper":path})).is_empty()
+                            {
+                                return Err(crate::i18n::t("native.choose_a_png_or_jpeg_up").into());
+                            }
+                            let fingerprint = if key == "Profile" {
+                                hash(&path)?
+                            } else {
+                                String::new()
+                            };
+                            selected = Selection {
+                                key: key.to_owned(),
+                                path,
+                                fingerprint,
+                            };
+                            send(&web, json!({"picked":key,"path":selected.path}));
+                        }
+                        Ok(())
+                    });
+                    if let Err(e) = result {
+                        send(&web, json!({"failure":e}))
+                    }
+                }
+                "discard" => selected = Selection::default(),
+                #[cfg(windows)]
+                "probe" if !preview => {
+                    let p = tx.clone();
+                    let cfg = c.clone();
+                    let version = revision;
+                    thread::spawn(move || {
+                        let _ = p.send_event(Msg::Probe(
+                            version,
+                            json!({"probe":diagnostics::probe(),"routing":routing::status(&cfg)}),
+                        ));
+                    });
+                }
+                #[cfg(windows)]
+                "zapProbe" if !preview => {
+                    let cfg = c.clone();
+                    let p = tx.clone();
+                    let version = revision;
+                    thread::spawn(move || {
+                        let _ = p.send_event(Msg::Probe(
+                            version,
+                            json!({"zapCheck":zapret::inspect(&cfg)}),
+                        ));
+                    });
+                }
+                #[cfg(windows)]
+                "download" | "zapDownload" if !preview => {
+                    use windows_sys::Win32::UI::{
+                        Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL,
+                    };
+                    let zap = text(&v, "cmd") == "zapDownload";
+                    if zap {
+                        check_after_download = true
+                    }
+                    let url: Vec<_> = (if zap {
+                        "https://github.com/Flowseal/zapret-discord-youtube/releases/latest"
+                    } else {
+                        "https://github.com/wiresock/proxifyre/releases"
+                    })
+                    .encode_utf16()
+                    .chain([0])
+                    .collect();
+                    if unsafe {
+                        ShellExecuteW(
+                            std::ptr::null_mut(),
+                            std::ptr::null(),
+                            url.as_ptr(),
+                            std::ptr::null(),
+                            std::ptr::null(),
+                            SW_SHOWNORMAL,
+                        )
+                    } as isize
+                        <= 32
+                    {
+                        send(
+                            &web,
+                            note(crate::i18n::t(if zap {
+                                "zap.linkError"
+                            } else {
+                                "native.couldn_t_open_the_proxifyre_releases"
+                            })),
+                        );
+                    }
+                }
+                #[cfg(windows)]
                 "routing" if !preview => {
                     let settings = c.clone();
                     let sender = tx.clone();
                     let stop = flag(&v, "stop");
                     thread::spawn(move || {
                         let result = routing::apply(&settings, stop);
+                        let failed = result.is_err();
                         let message = match result {
-                            Ok(()) if stop => "Перехват отключён".to_string(),
+                            Ok(()) if stop => {
+                                crate::i18n::t("native.traffic_interception_stopped").to_string()
+                            }
                             Ok(()) => {
-                                "Правила применены. Перезапустите выбранные приложения.".to_string()
+                                crate::i18n::t("native.rules_applied_restart_the_selected_apps")
+                                    .to_string()
                             }
                             Err(e) => e,
                         };
-                        let _ = sender
-                            .send_event(Msg::Report(json!({"routeDone":true,"note":message})));
+                        let _ = sender.send_event(Msg::Report(
+                            json!({"routeDone":true,"failed":failed,"note":message}),
+                        ));
                         let _ = sender.send_event(Msg::Tick);
                     });
                 }
@@ -562,12 +789,20 @@ fn main() {
                     } {
                         let _ = tx.send_event(Msg::Input(json!({"cmd":"routing","stop":false})));
                     }
+                    #[cfg(windows)]
+                    if !preview {
+                        let _ = tx.send_event(Msg::Input(json!({"cmd":"probe"})));
+                        let _ = tx.send_event(Msg::Input(json!({"cmd":"zapProbe"})));
+                    }
                     ready = true;
                     refresh = true;
                     if num(&c, "Kind") != 0 && flag(&c, "AutoOpen") {
                         launch("open".into(), c.clone(), tx.clone());
                     }
                     let _ = tx.send_event(Msg::Tick);
+                }
+                "reveal" => {
+                    let _ = tx.send_event(Msg::Wake);
                 }
                 "close" => *flow = ControlFlow::Exit,
                 "min" => {
@@ -605,7 +840,82 @@ fn main() {
                         refresh = true;
                     }
                 }
-                "run" => launch(text(&v, "key").to_owned(), c.clone(), tx.clone()),
+                #[cfg(windows)]
+                "splitExport" if !preview && num(&c, "Kind") == 0 => {
+                    let result = split::directives(&c).and_then(|body| {
+                        if let Some(p) = rfd::FileDialog::new()
+                            .set_file_name("Flux-Happ.txt")
+                            .add_filter("Happ", &["txt"])
+                            .save_file()
+                        {
+                            fs::write(p, body).map_err(crate::i18n::io)?;
+                            send(&web, note(i18n::t("split.exportDone")));
+                        }
+                        Ok(())
+                    });
+                    if let Err(e) = result {
+                        send(&web, json!({"failure":e}))
+                    }
+                }
+                #[cfg(windows)]
+                "splitApply" if !preview && num(&c, "Kind") == 0 => {
+                    let undo = flag(&v, "undo");
+                    let title = if undo {
+                        "split.undoConfirm"
+                    } else {
+                        "split.confirm"
+                    };
+                    if rfd::MessageDialog::new()
+                        .set_title("Flux · Happ")
+                        .set_description(i18n::t(title))
+                        .set_buttons(rfd::MessageButtons::YesNo)
+                        .show()
+                        == rfd::MessageDialogResult::Yes
+                    {
+                        match split::apply(&c, undo) {
+                            Ok(()) => send(&web, note(i18n::t("split.done"))),
+                            Err(e) => send(&web, json!({"failure":e})),
+                        }
+                    }
+                    let _ = tx.send_event(Msg::Input(json!({"cmd":"inspect"})));
+                }
+                #[cfg(windows)]
+                "inspect" if !preview => {
+                    let settings = c.clone();
+                    let p = tx.clone();
+                    let version = revision;
+                    thread::spawn(move || {
+                        let _ = p.send_event(Msg::Probe(
+                            version,
+                            json!({"inspect":happ::inspect(&settings)}),
+                        ));
+                    });
+                }
+                "run" => {
+                    #[cfg(windows)]
+                    if flag(&v, "fromTray") && !menu_actions.accepts(text(&v, "key")) {
+                        return;
+                    }
+                    #[cfg(windows)]
+                    if matches!(text(&v, "key"), "connect" | "disconnect") {
+                        recovery.disarm();
+                    }
+                    #[cfg(windows)]
+                    if matches!(
+                        text(&v, "key"),
+                        "connect" | "disconnect" | "zap" | "stopZap" | "open"
+                    ) {
+                        if !pending.is_empty() {
+                            send(
+                                &web,
+                                json!({"finished":v["key"],"failed":true,"note":i18n::t("native.a_switch_is_already_in_progress")}),
+                            );
+                            return;
+                        }
+                        pending = text(&v, "key").to_string()
+                    }
+                    launch(text(&v, "key").to_owned(), c.clone(), tx.clone())
+                }
                 "measure" => {
                     force = true;
                     let _ = tx.send_event(Msg::Tick);
@@ -617,7 +927,7 @@ fn main() {
                     {
                         if let Err(e) = fs::write(p, serde_json::to_vec_pretty(&skin(&c)).unwrap())
                         {
-                            send(&web, note(&e.to_string()))
+                            send(&web, note(&crate::i18n::io(e)))
                         }
                     }
                 }
@@ -648,13 +958,21 @@ fn main() {
                 }
                 _ if !preview => {
                     let old = c.clone();
-                    match change(&mut c, &v) {
+                    match change(&mut c, &v, &selected) {
                         Ok(()) => {
+                            selected = Selection::default();
+                            i18n::select(num(&c, "Language"));
                             refresh = true;
                             revision += 1;
+                            #[cfg(windows)]
+                            if VPN.iter().any(|k| c[*k] != old[*k])
+                                || c["ReconnectHapp"] != old["ReconnectHapp"]
+                            {
+                                recovery.disarm()
+                            }
                             if [
-                                "AutoPing", "Target", "IP", "Samples", "Timeout", "TickRate",
-                                "Mask", "Rules",
+                                "AutoPing", "TcpPing", "Target", "IP", "Samples", "Timeout",
+                                "TickRate", "Mask", "Rules",
                             ]
                             .iter()
                             .any(|k| c[*k] != old[*k])
@@ -662,6 +980,18 @@ fn main() {
                                 epoch.fetch_add(1, Ordering::Relaxed);
                                 next_ping = Instant::now();
                                 force = false;
+                            }
+                            #[cfg(windows)]
+                            {
+                                if c["Profile"] != old["Profile"]
+                                    || c["Fingerprint"] != old["Fingerprint"]
+                                {
+                                    zap_state.clear();
+                                    let _ = tx.send_event(Msg::Input(json!({"cmd":"zapProbe"})));
+                                }
+                                if VPN.iter().any(|k| c[*k] != old[*k]) {
+                                    tray_status = V::Null;
+                                }
                             }
                             send(&web, json!({"saved":true}));
                             let _ = tx.send_event(Msg::Tick);
@@ -671,7 +1001,43 @@ fn main() {
                 }
                 _ => {}
             },
-            Event::UserEvent(Msg::Report(v)) => send(&web, v),
+            #[cfg(windows)]
+            Event::UserEvent(Msg::Probe(version, v)) => {
+                if version == revision {
+                    if v.get("zapCheck").is_some() {
+                        zap_state = text(&v["zapCheck"], "state").to_owned()
+                    }
+                    send(&web, v)
+                } else {
+                    let cmd = if v.get("zapCheck").is_some() {
+                        "zapProbe"
+                    } else if v.get("inspect").is_some() {
+                        "inspect"
+                    } else {
+                        "probe"
+                    };
+                    let _ = tx.send_event(Msg::Input(json!({"cmd":cmd})));
+                }
+            }
+            Event::UserEvent(Msg::Report(v)) => {
+                #[cfg(windows)]
+                if !pending.is_empty() && pending == text(&v, "finished") {
+                    pending.clear();
+                    tray_status = V::Null;
+                    if flag(&v, "failed") && !win.is_visible() {
+                        let _ = tx.send_event(Msg::Wake);
+                    }
+                }
+                #[cfg(windows)]
+                if text(&v, "finished") == "connect"
+                    && !flag(&v, "failed")
+                    && flag(&c, "ReconnectHapp")
+                    && num(&c, "Kind") == 0
+                {
+                    recovery.connected(Instant::now());
+                }
+                send(&web, v)
+            }
             Event::UserEvent(Msg::Tick) if ready && !preview => {
                 if !scanning {
                     scanning = true;
@@ -684,6 +1050,9 @@ fn main() {
                         #[cfg(windows)]
                         {
                             report["routing"] = routing::status(&cfg);
+                            if num(&cfg, "Kind") == 0 {
+                                report["happ"] = happ::overview()
+                            }
                         }
                         let _ = p.send_event(Msg::Status(version, report));
                     });
@@ -711,6 +1080,20 @@ fn main() {
                 if version != revision {
                     let _ = tx.send_event(Msg::Tick);
                     return;
+                }
+                #[cfg(windows)]
+                {
+                    if !flag(&v, "clientRunning") {
+                        recovery.disarm()
+                    }
+                    let live = flag(&v, if flag(&c, "UseHttp") { "http" } else { "socks" });
+                    tray_status = v.clone();
+                    if pending.is_empty() && recovery.retry(Instant::now(), live) {
+                        pending = "connect".into();
+                        launch("connect".into(), c.clone(), tx.clone());
+                        send(&web, note(crate::i18n::t("split.retrying")));
+                    }
+                    v["watching"] = json!(recovery.armed());
                 }
                 let game = text(&v, "game");
                 let mut next = match mode.as_str() {
@@ -768,20 +1151,45 @@ fn main() {
             }
             _ => {}
         }
+        #[cfg(windows)]
+        if let Some(icon) = &tray {
+            if tray_status.is_object() {
+                tray_status["zapInstall"] = json!(zap_state)
+            }
+            let actions = tray::Actions::from_status(&c, &tray_status, &pending);
+            if actions != menu_actions {
+                if let Ok(menu) = actions.menu() {
+                    icon.set_menu(Some(Box::new(menu)));
+                    menu_actions = actions;
+                }
+            }
+        }
         if refresh {
             if win.is_always_on_top() != flag(&c, "Pinned") {
                 win.set_always_on_top(flag(&c, "Pinned"));
             }
             #[cfg(windows)]
             round_window(&win, radius);
-            if flag(&c, "Tray") && tray.is_none() {
-                tray = tray_icon::TrayIconBuilder::new()
-                    .with_tooltip("Flux · открыть")
+            if !preview && flag(&c, "Tray") && tray.is_none() {
+                let builder = tray_icon::TrayIconBuilder::new().with_menu_on_left_click(false);
+                #[cfg(windows)]
+                let builder = {
+                    menu_actions = tray::Actions::from_status(&c, &tray_status, &pending);
+                    match menu_actions.menu() {
+                        Ok(m) => builder.with_menu(Box::new(m)),
+                        Err(_) => builder,
+                    }
+                };
+                tray = builder
+                    .with_tooltip(crate::i18n::t("native.flux_open"))
                     .with_icon(tray_icon::Icon::from_rgba(pixels.clone(), w, h).unwrap())
                     .build()
                     .ok();
             } else if !flag(&c, "Tray") {
                 tray = None;
+            }
+            if let Some(icon) = &tray {
+                let _ = icon.set_tooltip(Some(crate::i18n::t("native.flux_open")));
             }
             let show = flag(&c, "Widget")
                 || (!current.is_empty()
@@ -812,11 +1220,84 @@ fn main() {
             if let Some((a, _)) = &widget {
                 a.set_visible(show);
             }
+            // Translate legacy defaults for display only. Preserve saved button labels.
+            let mut display = c.clone();
+            #[cfg(windows)]
+            let blocked = routing::BLOCK;
+            #[cfg(not(windows))]
+            let blocked = "";
+            for key in ["ChatButton", "BrowserButton"] {
+                if i18n::default_button(text(&display, key)) {
+                    display[key] = json!("")
+                }
+            }
             send(
                 &web,
-                json!({"config":c,"mode":mode,"mac":MAC,"preview":preview,"wallpaper":wallpaper(&c)}),
+                json!({"locale":i18n::language(),"strings":i18n::messages(),"languages":i18n::names(),"config":display,"blocked":blocked,"lookDefaults":appearance_defaults,"hasClient":std::path::Path::new(text(&c,"Happ")).exists(),"mode":mode,"mac":MAC,"preview":preview,"wallpaper":wallpaper(&c)}),
             );
         }
     };
     event_loop.run(dispatch);
+}
+
+#[cfg(test)]
+mod preferences_tests {
+    use super::*;
+    #[test]
+    fn protected_paths_require_a_native_selection() {
+        let original = defaults();
+        for key in [
+            "Happ",
+            "Browser",
+            "Chat",
+            "Profile",
+            "Wallpaper",
+            "Others",
+            "Tunnels",
+            "Fingerprint",
+        ] {
+            let msg = json!({"patch":{(key):"untrusted"}});
+            assert!(update_preferences(&original, &msg, &Selection::default()).is_err());
+        }
+    }
+    #[test]
+    fn create_profile_keeps_the_old_profile_and_same_client() {
+        let mut original = defaults();
+        original["Happ"] = json!("client.exe");
+        original["Kind"] = json!(1);
+        original["AutoOpen"] = json!(true);
+        let selected = Selection {
+            key: "Happ".into(),
+            path: "client.exe".into(),
+            ..Default::default()
+        };
+        let msg = json!({"createProfile":true,"patch":{"Name":"Work","Happ":"client.exe","HttpPort":8081}});
+        let next = update_preferences(&original, &msg, &selected).unwrap();
+        assert_eq!(next["Happ"], original["Happ"]);
+        assert_eq!(next["Others"][0]["AutoOpen"], true);
+        assert_eq!(next["AutoOpen"], false);
+        assert_eq!(next["Others"][0]["Name"], original["Name"]);
+        assert_eq!(next["Others"][0]["HttpPort"], original["HttpPort"]);
+        assert_eq!(next["HttpPort"], 8081);
+        assert_eq!(next["Games"], original["Games"]);
+    }
+    #[test]
+    fn replace_profile_fingerprint() {
+        let mut original = defaults();
+        original["Profile"] = json!("sample.bat");
+        original["Fingerprint"] = json!("previous");
+        let selected = Selection {
+            key: "Profile".into(),
+            path: "sample.bat".into(),
+            fingerprint: "new".into(),
+        };
+        let next = update_preferences(
+            &original,
+            &json!({"patch":{"Profile":"sample.bat"}}),
+            &selected,
+        )
+        .unwrap();
+        assert_eq!(next["Fingerprint"], "new");
+        assert_eq!(original["Fingerprint"], "previous");
+    }
 }

@@ -11,7 +11,7 @@ pub fn address(s: &str) -> Res<Ipv4Addr> {
     s.parse::<Ipv4Addr>()
         .ok()
         .filter(|x| x.octets()[0] != 0 && x.octets()[0] < 224)
-        .ok_or("Укажите IPv4 сервера".into())
+        .ok_or(crate::i18n::t("native.enter_the_server_s_ipv4_address").into())
 }
 #[cfg(windows)]
 fn ping(ip: Ipv4Addr, ms: u32) -> Option<u32> {
@@ -59,6 +59,11 @@ fn ping(ip: Ipv4Addr, ms: u32) -> Option<u32> {
         .ok()?;
     Some(n.round() as u32)
 }
+fn tcp_time(ip: Ipv4Addr, ms: u64) -> Option<u32> {
+    let started = std::time::Instant::now();
+    TcpStream::connect_timeout(&(ip, 443).into(), Duration::from_millis(ms)).ok()?;
+    Some(started.elapsed().as_millis().max(1) as u32)
+}
 pub fn sample(c: &V, alive: impl Fn() -> bool) -> Res<V> {
     let target = num(c, "Target");
     let list = match target {
@@ -73,13 +78,17 @@ pub fn sample(c: &V, alive: impl Fn() -> bool) -> Res<V> {
         let mut v = vec![];
         for _ in 0..num(c, "Samples") {
             if !alive() {
-                return Err("Замер отменён".into());
+                return Err(crate::i18n::t("native.test_canceled").into());
             }
-            if let Some(t) = ping(ip, num(c, "Timeout") as u32) {
+            if let Some(t) = if flag(c, "TcpPing") {
+                tcp_time(ip, num(c, "Timeout"))
+            } else {
+                ping(ip, num(c, "Timeout") as u32)
+            } {
                 v.push(t);
             }
         }
-        result = json!({"host":host,"values":v,"sent":num(c,"Samples")});
+        result = json!({"tcp":flag(c,"TcpPing"),"host":host,"values":v,"sent":num(c,"Samples")});
         if !v.is_empty() {
             break;
         }
@@ -100,7 +109,11 @@ pub fn online(port: u64, socks: bool) -> bool {
     s.write_all(&[5, 1, 0]).is_ok() && s.read_exact(&mut b).is_ok() && b == [5, 0]
 }
 #[cfg(windows)]
-fn processes() -> Vec<String> {
+pub(crate) fn processes() -> Vec<String> {
+    process_ids().into_iter().map(|(_, name)| name).collect()
+}
+#[cfg(windows)]
+pub(crate) fn process_ids() -> Vec<(u32, String)> {
     use windows_sys::Win32::{
         Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
         System::Diagnostics::ToolHelp::*,
@@ -126,12 +139,13 @@ fn processes() -> Vec<String> {
                     .iter()
                     .position(|v| *v == 0)
                     .unwrap_or(p.szExeFile.len());
-                names.push(
+                names.push((
+                    p.th32ProcessID,
                     String::from_utf16_lossy(&p.szExeFile[..n])
                         .to_lowercase()
                         .trim_end_matches(".exe")
                         .to_owned(),
-                );
+                ));
             }
             ok = Process32NextW(h, &mut p);
         }
@@ -140,7 +154,7 @@ fn processes() -> Vec<String> {
     names
 }
 #[cfg(target_os = "macos")]
-fn processes() -> Vec<String> {
+pub(crate) fn processes() -> Vec<String> {
     Command::new("/bin/ps")
         .args(["-xco", "comm="])
         .output()
@@ -171,13 +185,18 @@ pub fn status(c: &V, auto_mode: bool) -> V {
     let zap = list
         .iter()
         .any(|n| matches!(n.as_str(), "winws" | "winws2" | "nfqws" | "tpws" | "dvtws"));
+    #[cfg(windows)]
+    let zap = zap
+        || crate::diagnostics::service("zapret")
+            == Ok(windows_sys::Win32::System::Services::SERVICE_RUNNING);
     let proxy = num(c, "Kind") != 2;
-    json!({"http":proxy&&online(num(c,"HttpPort"),false),"socks":proxy&&online(num(c,"SocksPort"),true),"game":game,"zap":zap})
+    json!({"clientRunning":list.iter().any(|n|n=="happ"),"http":proxy&&online(num(c,"HttpPort"),false),"socks":proxy&&online(num(c,"SocksPort"),true),"game":game,"zap":zap})
 }
 fn path<'a>(c: &'a V, key: &str) -> Res<&'a Path> {
     let p = Path::new(text(c, key));
     if !p.is_absolute() || !p.exists() {
-        return Err(format!("Укажите файл {key} в настройках"));
+        return Err(crate::i18n::t("native.select_a_file_for_key_in")
+            .replace("{key}", crate::i18n::field(key)));
     }
     Ok(p)
 }
@@ -200,7 +219,7 @@ fn spawn(cmd: &mut Command) -> Res<()> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+    cmd.spawn().map(|_| ()).map_err(crate::i18n::io)
 }
 fn launch_browser(c: &V, proxy: bool, chat: bool) -> Res<()> {
     let p = path(c, "Browser")?;
@@ -216,7 +235,7 @@ fn launch_browser(c: &V, proxy: bool, chat: bool) -> Res<()> {
         let http = flag(c, "UseHttp");
         let port = num(c, if http { "HttpPort" } else { "SocksPort" });
         if num(c, "Kind") == 2 || !online(port, !http) {
-            return Err("Подключите локальный прокси и проверьте порт".into());
+            return Err(crate::i18n::t("native.connect_the_local_proxy_and_check").into());
         }
         cmd.arg(format!(
             "--proxy-server={}://127.0.0.1:{port}",
@@ -234,7 +253,9 @@ fn launch_browser(c: &V, proxy: bool, chat: bool) -> Res<()> {
 fn run_zap(c: &V, p: &Path) -> Res<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
-    let dir = p.parent().ok_or("Нет папки")?;
+    let dir = p
+        .parent()
+        .ok_or(crate::i18n::t("native.folder_not_found"))?;
     let state = dir.join("utils/game_filter.enabled");
     if flag(c, "RequireFilter")
         && (!dir.join("utils").is_dir()
@@ -244,7 +265,7 @@ fn run_zap(c: &V, p: &Path) -> Res<()> {
                     .lines()
                     .any(|s| s.trim() == "mode=disabled")))
     {
-        return Err("Проверьте Game Filter в своей сборке.".into());
+        return Err(crate::i18n::t("native.check_game_filter_in_your_build").into());
     }
     let file: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
     let folder: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
@@ -263,7 +284,7 @@ fn run_zap(c: &V, p: &Path) -> Res<()> {
         )
     };
     if rc as isize <= 32 {
-        return Err("Windows отменила запуск профиля".into());
+        return Err(crate::i18n::t("native.windows_canceled_the_profile_launch").into());
     }
     Ok(())
 }
@@ -271,11 +292,14 @@ fn run_zap(c: &V, p: &Path) -> Res<()> {
 fn tunnel_command(t: &V, port: u64) -> Res<Command> {
     let p = path(t, "path")?;
     if !p.is_file() || !p.extension().is_some_and(|s| s.eq_ignore_ascii_case("exe")) {
-        return Err("Выберите EXE-файл".into());
+        return Err(crate::i18n::t("native.select_an_exe_file").into());
     }
     let mode = num(t, "mode");
     let mut cmd = Command::new(p);
-    cmd.current_dir(p.parent().ok_or("Нет папки")?);
+    cmd.current_dir(
+        p.parent()
+            .ok_or(crate::i18n::t("native.folder_not_found"))?,
+    );
     let protocol = if mode == 2 { "socks5" } else { "http" };
     let url = format!("{protocol}://127.0.0.1:{port}");
     if mode != 0 {
@@ -293,19 +317,21 @@ fn tunnel_command(t: &V, port: u64) -> Res<Command> {
 pub(crate) fn ensure_proxy(c: &V, socks: bool) -> Res<u64> {
     let port = num(c, if socks { "SocksPort" } else { "HttpPort" });
     if num(c, "Kind") == 2 {
-        return Err("Выберите профиль с прокси".into());
+        return Err(crate::i18n::t("native.select_a_profile_with_a_proxy").into());
     }
     if online(port, socks) {
         return Ok(port);
     }
     if num(c, "Kind") != 0 {
-        return Err("Подключите локальный прокси".into());
+        return Err(crate::i18n::t("native.connect_the_local_proxy").into());
     }
-    Err("Сначала подключите Happ на главном экране".into())
+    Err(crate::i18n::t("native.connect_happ_on_the_home_screen").into())
 }
 fn switch_happ(c: &V, connect: bool) -> Res<()> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = LOCK.try_lock().map_err(|_| "Дождитесь переключения")?;
+    let _guard = LOCK
+        .try_lock()
+        .map_err(|_| crate::i18n::t("native.wait_for_the_connection_to_switch"))?;
     let socks = !flag(c, "UseHttp");
     let port = num(c, if socks { "SocksPort" } else { "HttpPort" });
     #[cfg(windows)]
@@ -322,15 +348,18 @@ fn switch_happ(c: &V, connect: bool) -> Res<()> {
         let until = std::time::Instant::now() + Duration::from_secs(15);
         while online(port, socks) != connect {
             if std::time::Instant::now() >= until {
-                return Err(format!(
-                    "Happ не подтвердил переключение. Проверьте порт {port}"
-                ));
+                return Err(crate::i18n::t("native.happ_didn_t_confirm_the_change")
+                    .replace("{port}", &port.to_string()));
             }
             std::thread::sleep(Duration::from_millis(300));
         }
     }
     #[cfg(windows)]
-    if connect && flag(c, "TunnelAuto") {
+    if connect
+        && flag(c, "TunnelAuto")
+        && !crate::happ::tun_configured()
+        && !crate::happ::tun_route()
+    {
         let r = crate::routing::status(c);
         if r["state"] == "off" && num(&r, "count") > 0 {
             crate::routing::apply(c, false)?;
@@ -340,8 +369,14 @@ fn switch_happ(c: &V, connect: bool) -> Res<()> {
 }
 #[cfg(windows)]
 fn system_launch(c: &V, exe: &Path) -> Res<()> {
+    if crate::happ::tun_route() {
+        return Err(crate::i18n::t("split.conflict").into());
+    }
+    if !crate::diagnostics::ready(crate::diagnostics::probe()) {
+        return Err(crate::i18n::t("native.check_proxifyre_in_connection_settings").into());
+    }
     if crate::routing::status(c)["state"] != "active" {
-        return Err("Сначала примените правила в разделе Туннели".into());
+        return Err(crate::i18n::t("native.apply_rules_under_tunnels_first").into());
     }
     ensure_proxy(c, true)?;
     spawn(&mut Command::new(exe))
@@ -363,15 +398,19 @@ pub fn start(c: &V, action: &str) -> Res<()> {
         }
     }
     if let Some(id) = action.strip_prefix("tunnel:") {
-        let i = id.parse::<usize>().map_err(|_| "Нет приложения")?;
-        let t = c["Tunnels"].get(i).ok_or("Нет приложения")?;
+        let i = id
+            .parse::<usize>()
+            .map_err(|_| crate::i18n::t("native.app_not_found"))?;
+        let t = c["Tunnels"]
+            .get(i)
+            .ok_or(crate::i18n::t("native.app_not_found"))?;
         let p = path(t, "path")?;
         #[cfg(windows)]
         if num(t, "mode") == 3 {
             return system_launch(c, p);
         }
         if num(t, "mode") == 4 {
-            return Err("Туннель выключен".into());
+            return Err(crate::i18n::t("native.tunnel_off").into());
         }
         let stem = p
             .file_stem()
@@ -379,7 +418,7 @@ pub fn start(c: &V, action: &str) -> Res<()> {
             .to_string_lossy()
             .to_lowercase();
         if processes().contains(&stem) {
-            return Err("Сначала полностью закройте приложение, включая трей.".into());
+            return Err(crate::i18n::t("native.quit_the_app_first_including_its").into());
         }
         let port = ensure_proxy(c, num(t, "mode") == 2)?;
         return spawn(&mut tunnel_command(t, port)?);
@@ -403,31 +442,35 @@ fn stop_zap(c: &V) -> Res<()> {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     let profile = path(c, "Profile")?;
     if hash(text(c, "Profile"))? != text(c, "Fingerprint") {
-        return Err("Выберите профиль Zapret заново".into());
+        return Err(crate::i18n::t("native.select_the_zapret_profile_again").into());
     }
-    let dir = profile.parent().ok_or("Нет папки")?;
+    let dir = profile
+        .parent()
+        .ok_or(crate::i18n::t("native.folder_not_found"))?;
     let script = dir.join("service.bat");
-    let bytes = std::fs::read(&script).map_err(|_| "Рядом с профилем нет service.bat")?;
+    let bytes =
+        std::fs::read(&script).map_err(|_| crate::i18n::t("native.no_service_bat_next_to_the"))?;
     let supported = String::from_utf8_lossy(&bytes).contains("if \"%~1\"==\"flux_remove\"");
     let msg = if supported {
-        "Remove Services остановит все winws и удалит службы Zapret и WinDivert. Это может затронуть другие программы."
+        crate::i18n::t("native.remove_services_stops_all_winws_processes")
     } else {
-        "В открывшемся меню выберите Remove Services. Это может затронуть другие программы, использующие WinDivert."
+        crate::i18n::t("native.choose_remove_services_in_the_menu")
     };
     if rfd::MessageDialog::new()
-        .set_title("Отключить Zapret?")
-        .set_description(format!(
-            "{msg}\n\nРазрешить запуск от администратора?\n{}",
-            script.display()
-        ))
+        .set_title(crate::i18n::t("native.disconnect_zapret"))
+        .set_description(
+            crate::i18n::t("native.msg_n_nrun_as_administrator_n")
+                .replace("{msg}", msg)
+                .replace("{}", &script.display().to_string()),
+        )
         .set_buttons(rfd::MessageButtons::YesNo)
         .show()
         != rfd::MessageDialogResult::Yes
     {
-        return Err("Отключение отменено".into());
+        return Err(crate::i18n::t("native.disconnect_canceled").into());
     }
     if std::fs::read(&script).ok().as_ref() != Some(&bytes) {
-        return Err("service.bat изменён".into());
+        return Err(crate::i18n::t("native.service_bat_has_changed").into());
     }
     let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
     let file = wide(&script);
@@ -449,7 +492,7 @@ fn stop_zap(c: &V) -> Res<()> {
         )
     };
     if rc as isize <= 32 {
-        return Err("Windows отменила запуск service.bat".into());
+        return Err(crate::i18n::t("native.windows_canceled_the_launch_of_service").into());
     }
     Ok(())
 }
@@ -468,11 +511,11 @@ pub fn launch(c: &V, action: &str) -> Res<()> {
             #[cfg(windows)]
             {
                 if processes().iter().any(|s| s == "chatgpt") {
-                    return Err("ChatGPT уже запущен. Перед сменой прокси закройте его.".into());
+                    return Err(crate::i18n::t("native.chatgpt_is_running_close_it_before").into());
                 }
                 let port = num(c, "HttpPort");
                 if num(c, "Kind") == 2 || !online(port, false) {
-                    return Err("Проверьте HTTP-порт прокси".into());
+                    return Err(crate::i18n::t("native.check_the_http_proxy_port").into());
                 }
                 let url = format!("http://127.0.0.1:{port}");
                 let mut cmd = app(p, false);
@@ -493,7 +536,9 @@ pub fn launch(c: &V, action: &str) -> Res<()> {
                     .file_stem()
                     .is_some_and(|n| n.eq_ignore_ascii_case("happ"))
                 {
-                    return Err("Выберите Happ или режим другого клиента".into());
+                    return Err(
+                        crate::i18n::t("native.select_happ_or_choose_another_client").into(),
+                    );
                 }
                 let uri = if action == "connect" {
                     "happ://connect"
@@ -513,13 +558,13 @@ pub fn launch(c: &V, action: &str) -> Res<()> {
         "zap" => {
             let p = path(c, "Profile")?;
             if hash(text(c, "Profile"))? != text(c, "Fingerprint") {
-                return Err("Файл изменился. Выберите его заново.".into());
+                return Err(crate::i18n::t("native.the_file_has_changed_select_it").into());
             }
             if processes()
                 .iter()
                 .any(|s| matches!(s.as_str(), "winws" | "winws2" | "tpws" | "dvtws"))
             {
-                return Err("Zapret уже запущен".into());
+                return Err(crate::i18n::t("native.zapret_is_already_running").into());
             }
             #[cfg(windows)]
             {
@@ -527,12 +572,75 @@ pub fn launch(c: &V, action: &str) -> Res<()> {
             }
             #[cfg(target_os = "macos")]
             {
-                spawn(Command::new(p).current_dir(p.parent().ok_or("Нет папки")?))
+                spawn(
+                    Command::new(p).current_dir(
+                        p.parent()
+                            .ok_or(crate::i18n::t("native.folder_not_found"))?,
+                    ),
+                )
             }
         }
-        _ => Err("Неизвестное действие".into()),
+        _ => Err(crate::i18n::t("native.unknown_action").into()),
     }
 }
+// Qt may reactivate an existing instance even when the launcher requests SW_HIDE.
+#[cfg(windows)]
+fn quiet_happ(p: &Path, uri: &str) -> Res<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::{
+        Foundation::*,
+        System::Threading::*,
+        UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
+    };
+    unsafe extern "system" fn hide(hwnd: HWND, data: LPARAM) -> i32 {
+        if IsWindowVisible(hwnd) == 0 || !GetWindow(hwnd, GW_OWNER).is_null() {
+            return 1;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        let proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if !proc.is_null() {
+            let mut buf = [0u16; 1024];
+            let mut len = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(proc, 0, buf.as_mut_ptr(), &mut len);
+            CloseHandle(proc);
+            if ok != 0
+                && String::from_utf16_lossy(&buf[..len as usize])
+                    .eq_ignore_ascii_case(&*(data as *const String))
+            {
+                ShowWindowAsync(hwnd, SW_HIDE);
+            }
+        }
+        1
+    }
+    let exe: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+    let arg: Vec<u16> = uri.encode_utf16().chain([0]).collect();
+    let path = p.to_string_lossy().into_owned();
+    unsafe {
+        if ShellExecuteW(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            exe.as_ptr(),
+            arg.as_ptr(),
+            std::ptr::null(),
+            SW_HIDE,
+        ) as isize
+            <= 32
+        {
+            return Err(crate::i18n::t("native.couldn_t_start_happ").into());
+        }
+    }
+    std::thread::spawn(move || {
+        for i in 0..100 {
+            unsafe {
+                EnumWindows(Some(hide), &path as *const String as isize);
+            }
+            std::thread::sleep(Duration::from_millis(if i < 60 { 20 } else { 80 }));
+        }
+    });
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -579,62 +687,4 @@ mod tests {
     fn no_unknown_commands() {
         assert!(launch(&defaults(), "other").is_err());
     }
-}
-
-// Qt may reactivate an existing instance even when the launcher requests SW_HIDE.
-#[cfg(windows)]
-fn quiet_happ(p: &Path, uri: &str) -> Res<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::{
-        Foundation::*,
-        System::Threading::*,
-        UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
-    };
-    unsafe extern "system" fn hide(hwnd: HWND, data: LPARAM) -> i32 {
-        if IsWindowVisible(hwnd) == 0 || !GetWindow(hwnd, GW_OWNER).is_null() {
-            return 1;
-        }
-        let mut pid = 0;
-        GetWindowThreadProcessId(hwnd, &mut pid);
-        let proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if !proc.is_null() {
-            let mut buf = [0u16; 1024];
-            let mut len = buf.len() as u32;
-            let ok = QueryFullProcessImageNameW(proc, 0, buf.as_mut_ptr(), &mut len);
-            CloseHandle(proc);
-            if ok != 0
-                && String::from_utf16_lossy(&buf[..len as usize])
-                    .eq_ignore_ascii_case(&*(data as *const String))
-            {
-                ShowWindowAsync(hwnd, SW_HIDE);
-            }
-        }
-        1
-    }
-    let exe: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
-    let arg: Vec<u16> = uri.encode_utf16().chain([0]).collect();
-    let path = p.to_string_lossy().into_owned();
-    unsafe {
-        if ShellExecuteW(
-            std::ptr::null_mut(),
-            std::ptr::null(),
-            exe.as_ptr(),
-            arg.as_ptr(),
-            std::ptr::null(),
-            SW_HIDE,
-        ) as isize
-            <= 32
-        {
-            return Err("Не удалось запустить Happ".into());
-        }
-    }
-    std::thread::spawn(move || {
-        for i in 0..100 {
-            unsafe {
-                EnumWindows(Some(hide), &path as *const String as isize);
-            }
-            std::thread::sleep(Duration::from_millis(if i < 60 { 20 } else { 80 }));
-        }
-    });
-    Ok(())
 }

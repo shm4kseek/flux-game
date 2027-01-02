@@ -8,7 +8,7 @@ pub type Res<T> = Result<T, String>;
 pub fn root() -> PathBuf {
     dirs::data_local_dir()
         .expect("local data")
-        .join("FluxGameRust")
+        .join("FluxGameRustBeta")
 }
 pub fn text<'a>(c: &'a V, k: &str) -> &'a str {
     c[k].as_str().unwrap_or("")
@@ -20,14 +20,14 @@ pub fn num(c: &V, k: &str) -> u64 {
     c[k].as_u64().unwrap_or_default()
 }
 pub fn hash(p: &str) -> Res<String> {
-    let f = fs::read(p).map_err(|e| e.to_string())?;
+    let f = fs::read(p).map_err(crate::i18n::io)?;
     Ok(format!("{:X}", Sha256::digest(f)))
 }
 pub fn defaults() -> V {
     let mut c = json!({
-    "TunnelAuto":false,"BrowserBeforeTunnel":0,"ChatBeforeTunnel":0,"TunnelUDP":true,"Tunnels":[],"Name":"Happ","Kind":0,"SocksPort":10808,"HttpPort":10809,"UseHttp":false,"Happ":"","Browser":"","Chat":"","Profile":"","Fingerprint":"","Others":[],
-    "ChatButton":"Открыть","BrowserButton":"Открыть","ChatActionId":0,"BrowserActionId":0,"Theme":4,"Accent":"#83ebd3","Radius":34,"CursorGlass":32,"BackgroundTransparency":0,"Frost":60,"Light":100,"Blur":0,"Mask":31,
-    "Wide":true,"Chart":true,"Stats":true,"Animate":true,"Compact":false,"Tray":false,"Pinned":false,"AutoPing":false,"Target":0,"IP":"","TickRate":15,"Samples":3,"Timeout":750,"Delay":15,"Games":"RustClient\ncs2\ndota2\nMinecraft\nRobloxPlayer","Rules":{},"AutoMode":false,"AutoOpen":false,"GameWidget":false,"Widget":false,"RequireFilter":true,"Elevated":true,"Wallpaper":"","ChatGame":false,"BrowserGame":false,"ZapGame":false
+    "DirectApps":"RustClient.exe\nRust.exe\ncs2.exe\ndota2.exe\nSteam.exe\nsteamwebhelper.exe\nDiscord.exe","ReconnectHapp":false,"TcpPing":false,"Language":0,"SkipProxiFyre":false,"TunnelAuto":false,"BrowserBeforeTunnel":0,"ChatBeforeTunnel":0,"TunnelUDP":true,"Tunnels":[],"Name":"Happ","Kind":0,"SocksPort":10808,"HttpPort":10809,"UseHttp":false,"Happ":"","Browser":"","Chat":"","Profile":"","Fingerprint":"","Others":[],
+    "ChatButton":"","BrowserButton":"","ChatActionId":0,"BrowserActionId":0,"Theme":4,"Accent":"#83ebd3","Radius":34,"CursorGlass":32,"BackgroundTransparency":0,"Frost":60,"Light":100,"Blur":0,"Mask":31,
+    "Wide":true,"Chart":true,"Stats":true,"Animate":true,"Compact":false,"SkipZapret":false,"Tray":true,"Pinned":false,"AutoPing":false,"Target":0,"IP":"","TickRate":15,"Samples":3,"Timeout":750,"Delay":15,"Games":"RustClient\ncs2\ndota2\nMinecraft\nRobloxPlayer","Rules":{},"AutoMode":false,"AutoOpen":false,"GameWidget":false,"Widget":false,"RequireFilter":true,"Elevated":true,"Wallpaper":"","ChatGame":false,"BrowserGame":false,"ZapGame":false
     });
     #[cfg(target_os = "macos")]
     {
@@ -92,14 +92,30 @@ pub const LOOK: &[&str] = &[
     "Compact",
     "TickRate",
 ];
-pub const VPN: &[&str] = &["Name", "Kind", "SocksPort", "HttpPort", "UseHttp", "Happ"];
+pub const VPN: &[&str] = &[
+    "Name",
+    "Kind",
+    "SocksPort",
+    "HttpPort",
+    "UseHttp",
+    "Happ",
+    "AutoOpen",
+];
 pub fn load() -> V {
+    let dir = root();
+    let file = dir.join("settings.json");
     let mut c = defaults();
-    if let Some(v) = read(root().join("settings.json")) {
+    let migrate = !file.exists();
+    let old_rust = dir.with_file_name("FluxGameRust").join("settings.json");
+    if let Some(v) = read(if migrate { old_rust } else { file }) {
         if v.is_object() {
             for (k, val) in v.as_object().unwrap() {
                 c[k] = val.clone();
             }
+            if migrate {
+                disable_startup(&mut c)
+            }
+            normalize_preferences(&mut c);
             if validate(&c).is_ok() {
                 return c;
             }
@@ -164,14 +180,35 @@ pub fn load() -> V {
             }
         }
     }
+    disable_startup(&mut c);
     if validate(&c).is_ok() {
         c
     } else {
         defaults()
     }
 }
+fn disable_startup(c: &mut V) {
+    for k in [
+        "AutoOpen",
+        "AutoMode",
+        "AutoPing",
+        "TunnelAuto",
+        "ReconnectHapp",
+    ] {
+        c[k] = json!(false)
+    }
+}
+fn normalize_preferences(c: &mut V) {
+    if !matches!(c["Language"].as_u64(), Some(0..=crate::i18n::COUNT)) {
+        c["Language"] = json!(0)
+    }
+    if !c["SkipProxiFyre"].is_boolean() {
+        c["SkipProxiFyre"] = json!(false)
+    }
+}
 pub fn validate(c: &V) -> Res<()> {
     for (k, l, h) in [
+        ("Language", 0, crate::i18n::COUNT),
         ("Kind", 0, 2),
         ("SocksPort", 1, 65535),
         ("HttpPort", 1, 65535),
@@ -194,9 +231,14 @@ pub fn validate(c: &V) -> Res<()> {
         ("Blur", 0, 35),
     ] {
         if !c[k].as_u64().is_some_and(|x| (l..=h).contains(&x)) {
-            return Err(format!("{k} · допустимо {l}–{h}"));
+            return Err(crate::i18n::t("native.k_must_be_between_l_and")
+                .replace("{k}", crate::i18n::field(k))
+                .replace("{l}", &l.to_string())
+                .replace("{h}", &h.to_string()));
         }
     }
+    #[cfg(windows)]
+    crate::happ::direct(c)?;
     if !c["Tunnels"].as_array().is_some_and(|a| {
         a.len() <= 64
             && a.iter().all(|t| {
@@ -206,17 +248,21 @@ pub fn validate(c: &V) -> Res<()> {
                     && Path::new(text(t, "path")).is_absolute()
             })
     }) {
-        return Err("Проверьте параметры приложений".into());
+        return Err(crate::i18n::t("native.check_your_app_settings").into());
     }
     if !c["Others"].is_array() || !c["Rules"].is_object() || !c["Games"].is_string() {
-        return Err("Проверьте список игр и профилей".into());
+        return Err(crate::i18n::t("native.check_the_games_and_profiles_list").into());
     }
     for v in c["Rules"].as_object().unwrap().values() {
         if v.get("TickRate").is_some() && !(5..=300).contains(&num(v, "TickRate")) {
-            return Err("Интервал игры от 5 до 300 секунд".into());
+            return Err(crate::i18n::t("native.set_the_game_interval_to_5").into());
         }
     }
     for field in [
+        "ReconnectHapp",
+        "TcpPing",
+        "SkipProxiFyre",
+        "SkipZapret",
         "TunnelUDP",
         "TunnelAuto",
         "Wide",
@@ -226,7 +272,7 @@ pub fn validate(c: &V) -> Res<()> {
         "Compact",
     ] {
         if !c[field].is_boolean() {
-            return Err("Некорректный переключатель".into());
+            return Err(crate::i18n::t("native.invalid_toggle_setting").into());
         }
     }
     let accent = text(c, "Accent");
@@ -234,10 +280,10 @@ pub fn validate(c: &V) -> Res<()> {
         || !accent.starts_with('#')
         || !accent[1..].bytes().all(|b| b.is_ascii_hexdigit())
     {
-        return Err("Проверьте цвет".into());
+        return Err(crate::i18n::t("native.check_the_color").into());
     }
     if text(c, "Name").trim().is_empty() {
-        return Err("Введите название профиля".into());
+        return Err(crate::i18n::t("native.enter_a_profile_name").into());
     }
     if num(c, "Target") == 3 {
         super::platform::address(text(c, "IP"))?;
@@ -245,17 +291,73 @@ pub fn validate(c: &V) -> Res<()> {
     Ok(())
 }
 pub fn save(c: &V) -> Res<()> {
+    save_to(c, &root())
+}
+fn save_to(c: &V, dir: &Path) -> Res<()> {
     validate(c)?;
-    let dir = root();
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(dir).map_err(crate::i18n::io)?;
     let tmp = dir.join("settings.tmp");
     fs::write(&tmp, serde_json::to_vec_pretty(c).unwrap())
         .and_then(|_| fs::rename(tmp, dir.join("settings.json")))
-        .map_err(|e| e.to_string())
+        .map_err(crate::i18n::io)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn migration_keeps_paths_without_launching() {
+        let mut v = defaults();
+        v["Happ"] = json!("my-client");
+        v["Profile"] = json!("local-profile");
+        for k in [
+            "AutoOpen",
+            "AutoMode",
+            "AutoPing",
+            "TunnelAuto",
+            "ReconnectHapp",
+        ] {
+            v[k] = json!(true)
+        }
+        disable_startup(&mut v);
+        assert_eq!(v["Happ"], "my-client");
+        assert_eq!(v["Profile"], "local-profile");
+        assert!(
+            !flag(&v, "AutoOpen")
+                && !flag(&v, "AutoMode")
+                && !flag(&v, "AutoPing")
+                && !flag(&v, "TunnelAuto")
+                && !flag(&v, "ReconnectHapp")
+        );
+    }
+    #[test]
+    fn preferences() {
+        let mut c = defaults();
+        c["Name"] = json!("My VPN");
+        c["BrowserButton"] = json!("Custom");
+        c["Language"] = json!(55);
+        c["SkipProxiFyre"] = json!(null);
+        normalize_preferences(&mut c);
+        assert_eq!(c["Language"], 0);
+        assert_eq!(c["Name"], "My VPN");
+        assert_eq!(c["BrowserButton"], "Custom");
+        let dir = std::env::temp_dir().join(format!(
+            "flux-pref-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        for lang in [0, 1, 2] {
+            c["Language"] = json!(lang);
+            c["SkipProxiFyre"] = json!(true);
+            save_to(&c, &dir).unwrap();
+            assert_eq!(read(dir.join("settings.json")).unwrap(), c)
+        }
+        fs::remove_file(dir.join("settings.json")).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
     #[test]
     fn settings() {
         let mut c = defaults();
