@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: cargo test --release --locked
@@ -25,16 +25,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Verify the published Windows build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v2.0.0-beta.1 --pattern '*Windows-x64.zip'
-          $zip = Get-Item Flux-2.0.0-beta.1-Windows-x64.zip
-          if ((Get-FileHash $zip).Hash -ne '4834c2a814a85698ab0d9c9e2adefff34fcef1f3ade012f0d23ca57a7d07c691') { throw 'Unexpected release SHA-256' }
+          gh release download v2.0.0 --pattern '*Windows-x64.zip'
+          $zip = Get-Item Flux-2.0.0-Windows-x64.zip
+          if ((Get-FileHash $zip).Hash -ne '3f3128633b060c59ba8262ff3320d8435d0ab22d08ed8224782be3267419374e') { throw 'Unexpected release SHA-256' }
           Expand-Archive $zip -DestinationPath package
       - name: Install WebView2 if missing
         run: |
