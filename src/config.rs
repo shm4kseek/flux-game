@@ -24,7 +24,7 @@ pub fn hash(p: &str) -> Res<String> {
 pub fn defaults() -> V {
     let mut c = json!({
     "DirectApps":"RustClient.exe\nRust.exe\ncs2.exe\ndota2.exe\nSteam.exe\nsteamwebhelper.exe\nDiscord.exe","ReconnectHapp":false,"TcpPing":false,"Language":0,"SkipProxiFyre":false,"TunnelAuto":false,"BrowserBeforeTunnel":0,"ChatBeforeTunnel":0,"TunnelUDP":true,"Tunnels":[],"Name":"Happ","Kind":0,"SocksPort":10808,"HttpPort":10809,"UseHttp":false,"Happ":"","Browser":"","Chat":"","Profile":"","Fingerprint":"","Others":[],
-    "ChatButton":"","BrowserButton":"","ChatActionId":0,"BrowserActionId":0,"Theme":4,"Accent":"#83ebd3","Radius":34,"CursorGlass":32,"BackgroundTransparency":0,"Frost":60,"Light":100,"Blur":0,"Mask":31,
+    "ChatButton":"","BrowserButton":"","ChatActionId":0,"BrowserActionId":0,"Theme":4,"Accent":"#a8d7ff","Radius":34,"CursorGlass":32,"BackgroundTransparency":0,"Frost":60,"Light":100,"Blur":0,"Mask":31,
     "Wide":true,"Chart":true,"Stats":true,"Animate":true,"Compact":false,"SkipZapret":false,"Tray":true,"Pinned":false,"AutoPing":false,"Target":0,"IP":"","TickRate":15,"Samples":3,"Timeout":750,"Delay":15,"Games":"RustClient\ncs2\ndota2\nMinecraft\nRobloxPlayer","Rules":{},"AutoMode":false,"AutoOpen":false,"GameWidget":false,"Widget":false,"RequireFilter":true,"Elevated":true,"Wallpaper":"","ChatGame":false,"BrowserGame":false,"ZapGame":false
     });
     #[cfg(target_os = "macos")]

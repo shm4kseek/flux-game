@@ -50,11 +50,33 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  show('zap');ok($('zapDetection').textContent.includes('C:/zapret'),'detected folder');
  closePanel();c.Profile='C:/zapret/general.bat';receive({zapCheck:{state:'changed'}});ok(!$('zapToggle').dataset.run,'changed profile');
  receive({zapCheck:{state:'ready',folder:'C:/zapret'}});ok($('zapToggle').dataset.run==='zap','ready');
+ const style=id=>{
+  const css=getComputedStyle($(id));
+  return [css.background,css.border,css.color,css.width,css.height,css.boxShadow].join('|')
+ };
+ ok(style('connect')===style('zapToggle'),'service button styles');
  receive({trayPage:'vpn'});ok(page==='vpn','tray nav');
  closePanel();
  ok(!sent.some(s=>['run','routing','splitApply','splitExport'].includes(s.cmd)),'no network actions');
  })
  }
+ await p.evaluate(()=>{
+  show('look');
+  const swatches=document.querySelectorAll('.palette button');
+  if(swatches.length!==8)throw Error('missing themes');
+  swatches.forEach((button,i)=>{
+   button.click();
+   if(draft.Theme!==i||draft.Accent!==palette[i][0]||button.getAttribute('aria-pressed')!=='true')throw Error('theme '+i)
+  });
+  closePanel();
+  appearance({...c,Animate:true,CursorGlass:45});
+  $('services').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:80,clientY:100}))
+ });
+ await p.waitForFunction(()=>!frame&&focusGlass?.classList.contains('lit'),null,{timeout:2500});
+ await p.evaluate(()=>{
+  appearance({...c,Animate:false});
+  if(frame||focusGlass||!document.body.classList.contains('simple'))throw Error('simple mode')
+ });
  console.log(count,'layouts',errors);assert.deepEqual(errors,[]);
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exit(1)})

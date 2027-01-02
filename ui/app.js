@@ -17,24 +17,47 @@ let names,themes,nodes;function labels(){names={split:tr('split.title'),tunnels:
 themes=[tr('ui.ocean'),tr('ui.iris'),tr('ui.mint'),tr('ui.rose'),tr('ui.obsidian'),tr('ui.titanium'),tr('ui.frost'),tr('ui.midnight')],nodes=[tr('ui.internet_auto'),'Cloudflare','Google',tr('ui.custom_ipv4')];}
 const text=(id,val)=>$(id).textContent=val;
 function toast(msg){text('toast',msg);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4100)}
-let appliedRadius, glass=0, frame=0, cursor;
+// Theme order is part of the saved settings format.
+const palette=[
+ ['#72d6fc','#0c3446'],['#c8b7ff','#2e2349'],['#8ce2bd','#123c33'],['#ffb2b5','#472632'],
+ ['#a8d7ff','#202c3a'],['#e3ceae','#3c332a'],['#c4eef4','#294151'],['#a7b6ff','#151e46']
+];
+let appliedRadius,glass=0,frame=0,cursor,focusGlass;
 const shell=$('shell');
+// Static contour lines follow the bend of the Flux mark.
+for(let i=0;i<30;i++){
+ const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+ path.setAttribute('d',`M-20 ${245+i*3} C235 ${208-i*4} 360 ${335-i*10} 478 ${125-i*4} S620 ${60+i*2} 720 -45`);
+ path.setAttribute('opacity',String(.1+.6*Math.sin(i*Math.PI/30)));
+ $('flow').append(path)
+}
 function hideGlass(){
- cursor=null;cancelAnimationFrame(frame);frame=0;shell.classList.remove('tracking')
+ cursor=null;cancelAnimationFrame(frame);frame=0;
+ focusGlass?.classList.remove('lit');focusGlass=null
 }
 function drawGlass(){
- frame=0;
- if(!cursor||!glass)return;
- const rect=shell.getBoundingClientRect();
- shell.style.setProperty('--cx',cursor.clientX-rect.left+'px');
- shell.style.setProperty('--cy',cursor.clientY-rect.top+'px');
- shell.classList.add('tracking')
+ frame=0;if(!cursor||!focusGlass)return;
+ if(!focusGlass.isConnected){hideGlass();return}
+ const rect=focusGlass.getBoundingClientRect();
+ const tx=cursor.clientX-rect.left,ty=cursor.clientY-rect.top;
+ const x=cursor.x==null?tx:cursor.x+(tx-cursor.x)*.46;
+ const y=cursor.y==null?ty:cursor.y+(ty-cursor.y)*.46;
+ cursor.x=x;cursor.y=y;
+ if(Math.abs(x-tx)+Math.abs(y-ty)>.8)frame=requestAnimationFrame(drawGlass);
+ focusGlass.style.setProperty('--beam-x',x+'px');
+ focusGlass.style.setProperty('--beam-y',y+'px');
+ focusGlass.classList.add('lit')
 }
-shell.addEventListener('pointermove',e=>{
+document.addEventListener('pointermove',e=>{
  if(!glass||e.pointerType==='touch')return;
- cursor=e;if(!frame)frame=requestAnimationFrame(drawGlass)
-});
-shell.addEventListener('pointerleave',hideGlass);
+ const target=e.target.closest('dialog,.tabs,#services,.primary,#nav,.splitPanel,.modes>button');
+ if(target!==focusGlass){hideGlass();focusGlass=target}
+ if(!target)return;
+ cursor={clientX:e.clientX,clientY:e.clientY,x:cursor?.x,y:cursor?.y};if(!frame)frame=requestAnimationFrame(drawGlass)
+},{passive:true});
+document.documentElement.addEventListener('pointerleave',hideGlass);
+document.addEventListener('scroll',hideGlass,true);
+document.addEventListener('visibilitychange',hideGlass);
 window.addEventListener('blur',hideGlass);
 function appearance(v){
  const b=document.body, set=(k,x)=>b.style.setProperty('--'+k,x);
@@ -43,17 +66,21 @@ function appearance(v){
   appliedRadius=v.Radius;set('radius',v.Radius+'px');
   if(!mac)post('radius',{value:v.Radius});
  }
- glass=reduced.matches?0:v.CursorGlass??32;
+ const simple=!v.Animate||reduced.matches;
+ b.classList.toggle('simple',simple);
+ glass=simple?0:v.CursorGlass??32;
  if(!glass)hideGlass();
- set('glass',glass/100);
+ set('glass',Math.sqrt(glass/100));
+ set('veil',.56+(v.BackgroundTransparency??0)*.003);
  set('opacity',1-(v.BackgroundTransparency??0)/100);
  // Keep labels readable even with a very dark custom accent.
  const rgb=v.Accent.slice(1).match(/../g).map(x=>parseInt(x,16)/255);
  const light=rgb.map(x=>x<=0.04045?x/12.92:((x+.055)/1.055)**2.4);
  set('ink',light[0]*.2126+light[1]*.7152+light[2]*.0722<.35?'color-mix(in srgb,'+v.Accent+' 25%,white)':v.Accent);
  set('font',v.Wide?'Russo,Inter':'Inter');set('accent',v.Accent);
- set('tint','rgba(11,14,20,'+(.95-v.Frost*.006)+')');
- $('wall').style.filter=['','hue-rotate(45deg)','hue-rotate(-48deg)','hue-rotate(110deg)','grayscale(1) brightness(.42)','grayscale(.85)','grayscale(.6) brightness(1.3)','brightness(.68)'][v.Theme]+' blur('+v.Blur+'px) brightness('+(v.Light/100)+')';
+ set('tone',palette[v.Theme][1]);
+ set('tint','color-mix(in srgb,var(--tone) '+(85-v.Frost*.5)+'%,rgb(6 9 14 / .52))');
+ $('wall').style.filter=['','hue-rotate(45deg)','hue-rotate(-48deg)','hue-rotate(110deg)','grayscale(1) brightness(.42)','grayscale(.85)','grayscale(.6) brightness(1.3)','brightness(.68)'][v.Theme]+' blur('+(simple?0:v.Blur)+'px) brightness('+(v.Light/100)+')';
  for(const [id,bit] of Object.entries({zap:1,happ:2,latency:4,advice:16,services:3}))$(id).hidden=!(v.Mask&bit);
  const pile=$('pile'),latency=$('latency');
  if(v.Mask&32){if(pile.firstElementChild!==latency)pile.prepend(latency)}
@@ -61,7 +88,7 @@ function appearance(v){
  $('chart').hidden=!v.Chart;$('stats').hidden=!v.Stats;
 }
 function render(){
- appearance(c);text('platform',mac?'macOS':'Windows');
+ appearance(c);
  text('clientName',c.Name);$('clientName').title=c.Name;
  $('automatic').checked=c.AutoPing;text('target',c.Target===3?c.IP:nodes[c.Target]);
  for(const x of document.querySelectorAll('[data-mode]'))x.classList.toggle('selected',x.dataset.mode===mode);
@@ -155,6 +182,7 @@ function update(){
  const active=status.active&&status.active!=='*'?status.active:'';
  const rule=c.Rules?.[active]||{};
  const tasks=[['ZapGame','Zapret'],['BrowserGame',tr('ui.browser')],['ChatGame','ChatGPT'],['GameWidget',tr('ui.widget')]].filter(([k])=>rule[k]??c[k]).map(([,label])=>label);
+ $('modeinfo').hidden=mode==='normal';
  text('modeinfo',mode==='normal'?tr('ui.normal_routes_unchanged'):mode==='auto'&&!active?tr('ui.auto_waiting_for_a_game'):(active||tr('ui.manual_game'))+' · '+(tasks.join(', ')||tr('ui.no_game_tasks')));
  const state=status.routing?.state,liveRules=['active','changed'].includes(state);
  text('apps',tr('ui.apps')+' · '+selectedCount());
@@ -175,6 +203,7 @@ function update(){
  const z=$('zapToggle');z.dataset.run=status.zap?'stopZap':'zap';
  text('zapToggle',status.zap?tr('ui.disconnect'):c.Profile?tr('ui.enable'):tr('ui.pick_profile'));if(!status.zap&&!c.Profile){delete z.dataset.run;z.dataset.page='zap'}else delete z.dataset.page;z.disabled=(mac&&!!status.zap)||z.dataset.busy==='1';
  }
+ $('zap').classList.toggle('online',!!status.zap);
  const b=$('connect');
  const needFile=!hasClient&&(!live||c.Kind===0);
  const waiting=c.Kind!==2&&status.socks===undefined;
@@ -199,6 +228,7 @@ function runAction(b,key){
 }
 function plot(){
  const now=Date.now();historyData=historyData.filter(x=>now-x.t<=60000);
+ $('latency').classList.toggle('empty',!historyData.length);
  const values=historyData.flatMap(x=>x.values),sent=historyData.reduce((a,x)=>a+x.sent,0);
  const jit=values.slice(1).reduce((a,v,i)=>a+Math.abs(v-values[i]),0)/Math.max(1,values.length-1);
  const loss=sent?Math.round(1000*(sent-values.length)/sent)/10:0;
@@ -208,10 +238,11 @@ function plot(){
  text('loss',(c.TcpPing?tr('split.failRate'):tr('ui.loss'))+(sent?loss.toLocaleString(locale)+tr('ui.percent'):'—'));text('ms',ms);
  text('result',last?sampleLabel(last):lastSuccess?tr('ui.stale')+' · '+new Date(lastSuccess).toLocaleTimeString(locale):c.AutoPing?tr('ui.waiting_for_a_reading'):tr('ui.select_test_to_check_your_ping'));
  if(c.Widget||status.active)post('widget',{label:'Flux · '+(last?ms:lastSuccess?tr('ui.stale'):ms)+(sent?'  ·  '+loss.toLocaleString(locale)+tr('ui.loss_label'):'')});
- const canvas=$('chart');if(!canvas.clientWidth)return;const ink=getComputedStyle($('ms')).color;
+ const canvas=$('chart');if(!canvas.clientWidth||document.hidden||page)return;const ink=getComputedStyle($('ms')).color;
  const scale=window.devicePixelRatio||1,W=canvas.clientWidth,H=53;
  canvas.width=W*scale;canvas.height=H*scale;const g=canvas.getContext('2d');g.scale(scale,scale);
- g.fillStyle='#ffffff24';for(const y of [26,52])g.fillRect(0,y,W,1);
+ g.fillStyle='#ffffff1a';for(const y of [8,29,50])for(let x=0;x<W;x+=6)g.fillRect(x,y,1,1);
+ g.lineWidth=1.8;g.lineJoin='round';
  let prev;const low=Math.min(...values)-3,high=Math.max(...values)+3;
  for(const p of historyData){
   const x=4+(W-8)*(1-(now-p.t)/60000),ok=p.values.length,y=ok?5+42*(high-p.avg)/(high-low):48;
@@ -396,9 +427,24 @@ function form(){
  row.append(txt,button(tr('ui.browse'),()=>stage(k)),button(tr('ui.remove'),()=>{draft[k]='';form()}));head(t);add(row)
  }
  if(page==='look'){
- grid(sel('Theme',tr('ui.theme'),themes),field('Accent',tr('ui.accent_color'),'color'));
+ const colors=el('div',null,'palette'),accent=field('Accent',tr('ui.accent_color'),'color');
+ colors.setAttribute('role','group');colors.setAttribute('aria-label',tr('ui.theme'));
+ const themeName=el('span',themes[draft.Theme]);
+ const title=el('div',null,'line');title.append(el('b',tr('ui.theme'),'fill'),themeName);
+ palette.forEach(([ink,tone],idx)=>{
+  const swatch=button('',()=>{
+   draft.Theme=idx;draft.Accent=ink;accent.querySelector('input').value=ink;
+   themeName.textContent=themes[idx];
+   for(const b of colors.children)b.setAttribute('aria-pressed',String(b===swatch));
+   appearance(draft)
+  });
+  swatch.setAttribute('aria-label',themes[idx]);swatch.title=themes[idx];
+  swatch.setAttribute('aria-pressed',String(idx===draft.Theme));
+  swatch.style.setProperty('--swatch',tone);swatch.style.setProperty('--sample',ink);colors.append(swatch)
+ });
+ add(title,colors,accent);
  grid(check('Wide',tr('ui.wide_headings')),check('Compact',tr('ui.compact_window')),check('Animate',tr('ui.smooth_transitions')),check('Pinned',tr('ui.always_on_top')));
- head(tr('ui.background_group'));file('Wallpaper',tr('ui.wallpaper'));
+ file('Wallpaper',tr('ui.wallpaper'));
  grid(field('Light',tr('ui.brightness'),'range',[20,100]),field('Blur',tr('ui.background_blur'),'range',[0,35]));head(tr('ui.surface'));grid(field('Frost',tr('ui.card_transparency'),'range',[0,100]),field('BackgroundTransparency',tr('ui.background_transparency'),'range',[0,100]));
  grid(...(mac?[]:[field('Radius',tr('ui.corner_radius'),'range',[14,56])]),field('CursorGlass',tr('ui.cursor_glow'),'range',[0,100]));
  head(tr('ui.home'));
@@ -415,6 +461,7 @@ function form(){
  head(tr('ui.transfer_appearance'));grid(button(tr('ui.export_json'),()=>post('export')),button(tr('ui.import_json'),()=>leave(()=>{closePanel();post('import')})));
 
  }else if(page==='vpn'){
+ info(tr('ui.connection_intro'));
  if(!stagedProfile){
  const list=el('select');list.setAttribute('aria-label',tr('ui.profile_list'));list.add(new Option(c.Name,0));c.Others.forEach((v,i)=>list.add(new Option(v.Name,i+1)));
  list.onchange=()=>{const index=+list.value-1;list.value=0;if(index>=0)leave(()=>{closePanel();post('vpn',{mode:'select',index});show('vpn')})};
@@ -433,7 +480,8 @@ function form(){
  const ports=el('div',null,'grid');ports.append(num('SocksPort','SOCKS5',1,65535),num('HttpPort','HTTP',1,65535));
  extra.append(el('summary',tr('ui.advanced')),ports,check('UseHttp',tr('ui.use_http_instead_of_socks5_for')));add(extra);
  if(!stagedProfile&&hasClient&&draft.Happ===c.Happ){const open=el('button',tr('ui.open_label')+c.Name);open.dataset.run='open';add(open)}
- if(!mac){const box=el('section',null,'engine dependency');box.id='dependencySettings';add(box);dependency()}
+ if(!mac){const box=el('section',null,'engine dependency');box.id='dependencySettings';
+ const tools=el('details',null,'routeHelp');tools.append(el('summary',tr('ui.proxy_tools')),box);add(tools);dependency()}
  if(nativeHapp()&&!stagedProfile){add(check('ReconnectHapp',tr('split.reconnect')));info(tr('split.retryHint'))}
  }else if(page==='split'){
  splitForm(add,grid)
@@ -513,7 +561,7 @@ function form(){
  area.oninput=()=>{Object.defineProperty(draft.Rules,k,{value:rule,writable:true,configurable:true,enumerable:true})};
  };info(tr('ui.game_rules_note'))
  }else{
- info(tr('ui.help_client'));info(tr('ui.help_port'));info(tr('ui.help_rules'));head('Flux · 2.0.0');info(tr('ui.flux_stores_its_settings_separately_manage'));
+ info(tr('ui.help_client'));info(tr('ui.help_port'));info(tr('ui.help_rules'));head('Flux · 2.1.0');info(tr('ui.flux_stores_its_settings_separately_manage'));
  info(tr('ui.flowseal_maintains_zapret_discord_youtube_bol'));info(tr('ui.inter_and_russo_one_sil_ofl'))
  }
  $('apply').hidden=page==='help'||page==='tunnels';text('cancel',$('apply').hidden?tr('ui.close'):tr('ui.cancel'));$('formScroll').scrollTop=0;fit()
@@ -540,6 +588,19 @@ function fit(){
 const dimensions=new ResizeObserver(fit);
 for(const el of [document.querySelector('header'),$('home'),$('sheet'),$('form'),$('nav')])dimensions.observe(el);
 document.fonts.ready.then(fit);
+// A small static displacement map bends only the backdrop at the glass edge.
+function lensMap(){
+ const map=document.createElement('canvas');map.width=256;map.height=96;
+ const ctx=map.getContext('2d'),img=ctx.createImageData(256,96);
+ for(let y=0;y<96;y++)for(let x=0;x<256;x++){
+  const i=4*(y*256+x);
+  img.data[i]=128+110*(Math.exp(-x/2)-Math.exp((x-255)/2));
+  img.data[i+1]=128+110*(Math.exp(-y/3)-Math.exp((y-95)/3));
+  img.data[i+3]=255
+ }
+ ctx.putImageData(img,0,0);$('optics').setAttribute('href',map.toDataURL())
+}
+if(CSS.supports('backdrop-filter','url(#lens)'))lensMap();
 function show(k){
  if(!page)returnFocus=document.activeElement;
  stagedKey='';stagedProfile=false;setError('');shell.classList.toggle('editLook',k==='look');
@@ -549,12 +610,13 @@ function show(k){
  inspection=preview?{tun:true,proxy:true,interface:'happ-xray',split:{state:'setup'},clients:{chatgpt:{local:2,tcp:1},codex:{local:1,tcp:0}}}:null;
  if(!preview)post('inspect')
  }
- if(!mac&&['vpn','tunnels','split'].includes(k))post('probe');page=k;draft=JSON.parse(JSON.stringify(c));$('overlay').hidden=false;form();$('heading').focus()}
+ hideGlass();if(!mac&&['vpn','tunnels','split'].includes(k))post('probe');page=k;draft=JSON.parse(JSON.stringify(c));$('overlay').hidden=false;form();$('heading').focus()}
 function closePanel(next=c){
+ hideGlass();
  if(page){post('discard');setError('')}
  page='';stagedKey='';stagedProfile=false;shell.classList.remove('editLook');$('overlay').hidden=true;
  document.querySelector('main').inert=false;document.querySelector('header').inert=false;
- appearance(next);returnFocus?.focus({preventScroll:true});fit()
+ appearance(next);plot();returnFocus?.focus({preventScroll:true});fit()
 }
 $('stopHome').onclick=()=>switchEngine(true);
 $('dismiss').onclick=()=>setError('');
@@ -641,5 +703,5 @@ document.addEventListener('contextmenu',e=>{if(!e.target.matches('input,textarea
 window.addEventListener('resize',()=>{if(c.Name){plot();fit()}});
 let dragged='';
 for(const id of ['services','latency']){const card=$(id);card.draggable=true;card.ondragstart=e=>{dragged=id;e.dataTransfer.setData('text/plain',id)};card.ondragover=e=>e.preventDefault();card.ondrop=e=>{e.preventDefault();if(dragged&&dragged!==id)post('save',{patch:{Mask:c.Mask^32}});dragged=''};card.ondragend=()=>dragged=''}
-setInterval(()=>{if(historyData.length)plot()},1000);post('init');
+setInterval(()=>{if(historyData.length&&!document.hidden&&!page)plot()},1000);post('init');
 
