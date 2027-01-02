@@ -56,7 +56,7 @@ fn read_list_at(path: &str) -> Option<Names> {
             &mut size,
         )
     };
-    if err != 0 || size % 2 != 0 {
+    if err != 0 || !size.is_multiple_of(2) {
         return None;
     }
     decode(&words[..size as usize / 2])

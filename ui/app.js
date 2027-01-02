@@ -513,7 +513,7 @@ function form(){
  area.oninput=()=>{Object.defineProperty(draft.Rules,k,{value:rule,writable:true,configurable:true,enumerable:true})};
  };info(tr('ui.game_rules_note'))
  }else{
- info(tr('ui.help_client'));info(tr('ui.help_port'));info(tr('ui.help_rules'));head('Flux · 2.0 β1');info(tr('ui.flux_stores_its_settings_separately_manage'));
+ info(tr('ui.help_client'));info(tr('ui.help_port'));info(tr('ui.help_rules'));head('Flux · 2.0.0');info(tr('ui.flux_stores_its_settings_separately_manage'));
  info(tr('ui.flowseal_maintains_zapret_discord_youtube_bol'));info(tr('ui.inter_and_russo_one_sil_ofl'))
  }
  $('apply').hidden=page==='help'||page==='tunnels';text('cancel',$('apply').hidden?tr('ui.close'):tr('ui.cancel'));$('formScroll').scrollTop=0;fit()

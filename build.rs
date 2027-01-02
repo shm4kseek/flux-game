@@ -4,6 +4,8 @@ fn main() {
         winresource::WindowsResource::new()
             .set_icon("assets/Flux.ico")
             .set("ProductName", "Flux")
+            .set("FileDescription", "Flux")
+            .set("OriginalFilename", "Flux.exe")
             .compile()
             .unwrap();
     }
