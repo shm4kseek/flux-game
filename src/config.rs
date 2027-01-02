@@ -6,9 +6,7 @@ use std::{
 };
 pub type Res<T> = Result<T, String>;
 pub fn root() -> PathBuf {
-    dirs::data_local_dir()
-        .expect("local data")
-        .join("FluxGameRustBeta")
+    dirs::data_local_dir().expect("local data").join("Flux2")
 }
 pub fn text<'a>(c: &'a V, k: &str) -> &'a str {
     c[k].as_str().unwrap_or("")
@@ -106,7 +104,11 @@ pub fn load() -> V {
     let file = dir.join("settings.json");
     let mut c = defaults();
     let migrate = !file.exists();
-    let old_rust = dir.with_file_name("FluxGameRust").join("settings.json");
+    let old_rust = ["FluxGameRustBeta", "FluxGameRust"]
+        .iter()
+        .map(|name| dir.with_file_name(name).join("settings.json"))
+        .find(|path| path.is_file())
+        .unwrap_or_default();
     if let Some(v) = read(if migrate { old_rust } else { file }) {
         if v.is_object() {
             for (k, val) in v.as_object().unwrap() {
